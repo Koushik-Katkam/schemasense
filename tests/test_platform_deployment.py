@@ -145,6 +145,11 @@ def test_root_wheel_build_and_packaged_migrations(
     import sys
     import zipfile
 
+    pytest.importorskip(
+        "setuptools",
+        reason="setuptools build backend is required for isolated wheel test",
+    )
+
     src_copy = tmp_path / "src"
     src_copy.mkdir()
     shutil.copy2(repo_root / "pyproject.toml", src_copy / "pyproject.toml")
