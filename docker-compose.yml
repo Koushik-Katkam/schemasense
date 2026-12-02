@@ -1,40 +1,46 @@
 # ==============================================================================
-# SchemaSense 2.0 — Production Platform Docker Compose Orchestration
+# SchemaSense — Local Development Sandbox Compose (NOT FOR PRODUCTION)
+# For hardened enterprise deployments, use docker-compose.enterprise.yml
+# with injected secrets and internal networks.
 # ==============================================================================
 services:
   # ----------------------------------------------------------------------------
-  # 1. Platform State Database (PostgreSQL 16)
+  # 1. Platform State Database (PostgreSQL 16 — Localhost Dev Only)
   # ----------------------------------------------------------------------------
   schemasense-db:
     image: postgres:16-alpine
     container_name: schemasense-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: schemasense
-      POSTGRES_PASSWORD: schemasense_secure_pass
-      POSTGRES_DB: schemasense_platform
+      POSTGRES_USER: ${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}
+      POSTGRES_PASSWORD: ${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}
+      POSTGRES_DB: ${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - schemasense_platform_data:/var/lib/postgresql/data
+    networks:
+      - schemasense_backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U schemasense -d schemasense_platform"]
+      test: ["CMD-SHELL", "pg_isready -U ${SCHEMASENSE_DEV_DB_USER:-schemasense_dev} -d ${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 5s
 
   # ----------------------------------------------------------------------------
-  # 2. Distributed Task Broker & Cache (Redis 7)
+  # 2. Distributed Task Broker & Cache (Redis 7 — Localhost Dev Only)
   # ----------------------------------------------------------------------------
   schemasense-redis:
     image: redis:7.2-alpine
     container_name: schemasense-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - schemasense_redis_data:/data
+    networks:
+      - schemasense_backend
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -54,10 +60,12 @@ services:
     command: ["python", "-m", "schemasense.db.migrate", "upgrade", "head"]
     environment:
       SCHEMASENSE_MODE: "advanced"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://schemasense:schemasense_secure_pass@schemasense-db:5432/schemasense_platform"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
     depends_on:
       schemasense-db:
         condition: service_healthy
+    networks:
+      - schemasense_backend
     restart: "no"
 
   # ----------------------------------------------------------------------------
@@ -71,15 +79,16 @@ services:
     restart: unless-stopped
     command: ["uvicorn", "schemasense.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       SCHEMASENSE_MODE: "advanced"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://schemasense:schemasense_secure_pass@schemasense-db:5432/schemasense_platform"
+      SCHEMASENSE_STRICT_STARTUP: "true"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
       REDIS_URL: "redis://schemasense-redis:6379/0"
       CELERY_BROKER_URL: "redis://schemasense-redis:6379/0"
       CELERY_RESULT_BACKEND: "redis://schemasense-redis:6379/0"
-      JWT_SECRET_KEY: "schemasense-production-enterprise-jwt-key"
-      CORS_ALLOWED_ORIGINS: "http://localhost:8501,http://127.0.0.1:8501"
+      SCHEMASENSE_JWT_SECRET: "${SCHEMASENSE_JWT_SECRET:-local_dev_jwt_signing_key_32_chars_min}"
+      SCHEMASENSE_CORS_ORIGINS: "${SCHEMASENSE_CORS_ORIGINS:-http://localhost:8501,http://127.0.0.1:8501}"
     depends_on:
       schemasense-db:
         condition: service_healthy
@@ -87,12 +96,15 @@ services:
         condition: service_healthy
       schemasense-migration:
         condition: service_completed_successfully
+    networks:
+      - schemasense_edge
+      - schemasense_backend
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
 
   # ----------------------------------------------------------------------------
   # 5. Distributed Celery Background Worker
@@ -106,7 +118,7 @@ services:
     command: ["celery", "-A", "schemasense.tasks.celery_app", "worker", "-l", "info", "-c", "4"]
     environment:
       SCHEMASENSE_MODE: "advanced"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://schemasense:schemasense_secure_pass@schemasense-db:5432/schemasense_platform"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
       REDIS_URL: "redis://schemasense-redis:6379/0"
       CELERY_BROKER_URL: "redis://schemasense-redis:6379/0"
       CELERY_RESULT_BACKEND: "redis://schemasense-redis:6379/0"
@@ -117,9 +129,11 @@ services:
         condition: service_healthy
       schemasense-migration:
         condition: service_completed_successfully
+    networks:
+      - schemasense_backend
 
   # ----------------------------------------------------------------------------
-  # 6. Streamlit Frontend Console
+  # 6. Local UI Console (Localhost Dev Only)
   # ----------------------------------------------------------------------------
   schemasense-ui:
     build:
@@ -129,13 +143,15 @@ services:
     restart: unless-stopped
     command: ["streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     environment:
-      SCHEMASENSE_MODE: "advanced"
+      SCHEMASENSE_MODE: "simple"
       SCHEMASENSE_GATEWAY_URL: "http://schemasense-api:8000"
     depends_on:
       schemasense-api:
         condition: service_healthy
+    networks:
+      - schemasense_edge
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
       interval: 10s
@@ -144,14 +160,14 @@ services:
       start_period: 15s
 
   # ----------------------------------------------------------------------------
-  # 7. Prometheus Metrics Scraper
+  # 7. Prometheus Metrics Scraper (Localhost Dev Only)
   # ----------------------------------------------------------------------------
   schemasense-prometheus:
     image: prom/prometheus:v2.53.0
     container_name: schemasense-prometheus
     restart: unless-stopped
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - schemasense_prometheus_data:/prometheus
@@ -162,24 +178,35 @@ services:
     depends_on:
       schemasense-api:
         condition: service_healthy
+    networks:
+      - schemasense_backend
+      - schemasense_edge
 
   # ----------------------------------------------------------------------------
-  # 8. Grafana Metrics Dashboard
+  # 8. Grafana Metrics Dashboard (Localhost Dev Only)
   # ----------------------------------------------------------------------------
   schemasense-grafana:
     image: grafana/grafana:11.1.0
     container_name: schemasense-grafana
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=schemasense
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-dev_grafana_local}
       - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
       - schemasense_grafana_data:/var/lib/grafana
     depends_on:
       - schemasense-prometheus
+    networks:
+      - schemasense_edge
+
+networks:
+  schemasense_edge:
+    driver: bridge
+  schemasense_backend:
+    driver: bridge
 
 volumes:
   schemasense_platform_data:

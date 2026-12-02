@@ -17,9 +17,20 @@ logger = logging.getLogger("schemasense.config")
 # Deployment Modes
 DeploymentMode = Literal["simple", "advanced"]
 
+_INSECURE_DEFAULT_SECRETS: frozenset[str] = frozenset(
+    {
+        "schemasense-insecure-dev-secret-change-in-prod",
+        "schemasense-production-enterprise-jwt-key",
+        "changeme",
+        "change-me",
+        "secret",
+        "dev-secret",
+    }
+)
+
 
 class PlatformConfig:
-    """Immutable, validated configuration for SchemaSense 2.0."""
+    """Immutable, validated configuration for SchemaSense."""
 
     def __init__(
         self,
@@ -33,11 +44,23 @@ class PlatformConfig:
         rate_limit_per_minute: int | None = None,
         telemetry_enabled: bool | None = None,
         otel_exporter_endpoint: str | None = None,
+        strict_startup: bool | None = None,
     ) -> None:
+        raw_strict = (
+            strict_startup
+            if strict_startup is not None
+            else os.getenv("SCHEMASENSE_STRICT_STARTUP", "false").lower() == "true"
+        )
+        self.strict_startup: bool = raw_strict
+
         mode_str = mode or os.getenv("SCHEMASENSE_MODE") or "simple"
         raw_mode = mode_str.strip().lower()
 
         if raw_mode not in ("simple", "advanced"):
+            if self.strict_startup:
+                raise ValueError(
+                    f"Invalid SCHEMASENSE_MODE '{raw_mode}'; expected 'simple' or 'advanced'."
+                )
             logger.warning(
                 "Unrecognized SCHEMASENSE_MODE '%s'; defaulting to 'simple'",
                 raw_mode,
@@ -46,10 +69,18 @@ class PlatformConfig:
 
         self.mode: DeploymentMode = "advanced" if raw_mode == "advanced" else "simple"
 
-        # CORS: Strictly configurable trusted origins, disallowing wildcard with credentials
-        raw_env_origins = os.getenv(
-            "SCHEMASENSE_CORS_ORIGINS",
-            "http://localhost:8501,http://127.0.0.1:8501,http://localhost:3000",
+        # CORS: Canonical SCHEMASENSE_CORS_ORIGINS with deprecated fallback alias
+        env_origins = os.getenv("SCHEMASENSE_CORS_ORIGINS")
+        if not env_origins:
+            legacy_origins = os.getenv("CORS_ALLOWED_ORIGINS")
+            if legacy_origins:
+                logger.warning(
+                    "CORS_ALLOWED_ORIGINS is deprecated; use SCHEMASENSE_CORS_ORIGINS instead."
+                )
+                env_origins = legacy_origins
+        raw_env_origins = (
+            env_origins
+            or "http://localhost:8501,http://127.0.0.1:8501,http://localhost:3000"
         )
         raw_origins = (
             cors_allowed_origins
@@ -65,10 +96,19 @@ class PlatformConfig:
                 "http://127.0.0.1:8501",
             ]
 
-        # JWT / OIDC Configuration
+        # JWT / OIDC Configuration: Canonical SCHEMASENSE_JWT_SECRET with deprecated alias
+        env_secret = os.getenv("SCHEMASENSE_JWT_SECRET")
+        if not env_secret:
+            legacy_secret = os.getenv("JWT_SECRET_KEY")
+            if legacy_secret:
+                logger.warning(
+                    "JWT_SECRET_KEY is deprecated; use SCHEMASENSE_JWT_SECRET instead."
+                )
+                env_secret = legacy_secret
+
         resolved_secret = (
             jwt_secret_key
-            or os.getenv("SCHEMASENSE_JWT_SECRET")
+            or env_secret
             or "schemasense-insecure-dev-secret-change-in-prod"
         )
         self.jwt_secret_key: str = resolved_secret
@@ -116,6 +156,39 @@ class PlatformConfig:
     @property
     def is_simple_mode(self) -> bool:
         return self.mode == "simple"
+
+    def validate_advanced_settings(self) -> list[str]:
+        """Validates mandatory enterprise settings when running in Advanced Mode."""
+        if self.is_simple_mode:
+            return []
+
+        errors: list[str] = []
+        clean_secret = (self.jwt_secret_key or "").strip()
+        if (
+            not clean_secret
+            or len(clean_secret) < 16
+            or clean_secret.lower() in _INSECURE_DEFAULT_SECRETS
+        ):
+            errors.append(
+                "Invalid or insecure SCHEMASENSE_JWT_SECRET configured for Advanced Mode."
+            )
+        if not self.platform_db_url:
+            errors.append(
+                "SCHEMASENSE_PLATFORM_DB_URL must be configured in Advanced Mode."
+            )
+        if not (self.redis_url or self.celery_broker_url):
+            errors.append(
+                "REDIS_URL or CELERY_BROKER_URL must be configured in Advanced Mode."
+            )
+        return errors
+
+    def enforce_startup_invariants(self) -> None:
+        """Raises RuntimeError if required Advanced Mode startup configuration is invalid."""
+        errors = self.validate_advanced_settings()
+        if errors:
+            raise RuntimeError(
+                "Advanced Mode startup validation failed: " + "; ".join(errors)
+            )
 
 
 # Global Default Config

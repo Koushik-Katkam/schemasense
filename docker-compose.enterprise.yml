@@ -1,0 +1,143 @@
+# ==============================================================================
+# SchemaSense — Enterprise Reference Deployment Compose
+# Requires externally injected secrets, isolates DB/Redis on internal networks,
+# and enforces strict startup configuration checks.
+# ==============================================================================
+services:
+  schemasense-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SCHEMASENSE_PLATFORM_DB_USER:?SCHEMASENSE_PLATFORM_DB_USER is required}
+      POSTGRES_PASSWORD: ${SCHEMASENSE_PLATFORM_DB_PASSWORD:?SCHEMASENSE_PLATFORM_DB_PASSWORD is required}
+      POSTGRES_DB: ${SCHEMASENSE_PLATFORM_DB_NAME:-schemasense_platform}
+    volumes:
+      - schemasense_platform_data:/var/lib/postgresql/data
+    networks:
+      - schemasense_backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SCHEMASENSE_PLATFORM_DB_USER} -d ${SCHEMASENSE_PLATFORM_DB_NAME:-schemasense_platform}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  schemasense-redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"]
+    volumes:
+      - schemasense_redis_data:/data
+    networks:
+      - schemasense_backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  schemasense-migration:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "schemasense.db.migrate", "upgrade", "head"]
+    environment:
+      SCHEMASENSE_MODE: "advanced"
+      SCHEMASENSE_STRICT_STARTUP: "true"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_PLATFORM_DB_USER}:${SCHEMASENSE_PLATFORM_DB_PASSWORD}@schemasense-db:5432/${SCHEMASENSE_PLATFORM_DB_NAME:-schemasense_platform}"
+    depends_on:
+      schemasense-db:
+        condition: service_healthy
+    networks:
+      - schemasense_backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: "no"
+
+  schemasense-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["uvicorn", "schemasense.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      SCHEMASENSE_MODE: "advanced"
+      SCHEMASENSE_STRICT_STARTUP: "true"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_PLATFORM_DB_USER}:${SCHEMASENSE_PLATFORM_DB_PASSWORD}@schemasense-db:5432/${SCHEMASENSE_PLATFORM_DB_NAME:-schemasense_platform}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+      SCHEMASENSE_JWT_SECRET: "${SCHEMASENSE_JWT_SECRET:?SCHEMASENSE_JWT_SECRET is required}"
+      SCHEMASENSE_CORS_ORIGINS: "${SCHEMASENSE_CORS_ORIGINS:?SCHEMASENSE_CORS_ORIGINS is required}"
+    depends_on:
+      schemasense-db:
+        condition: service_healthy
+      schemasense-redis:
+        condition: service_healthy
+      schemasense-migration:
+        condition: service_completed_successfully
+    networks:
+      - schemasense_ingress
+      - schemasense_backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  schemasense-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["celery", "-A", "schemasense.tasks.celery_app", "worker", "-l", "info", "-c", "4"]
+    environment:
+      SCHEMASENSE_MODE: "advanced"
+      SCHEMASENSE_STRICT_STARTUP: "true"
+      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_PLATFORM_DB_USER}:${SCHEMASENSE_PLATFORM_DB_PASSWORD}@schemasense-db:5432/${SCHEMASENSE_PLATFORM_DB_NAME:-schemasense_platform}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD}@schemasense-redis:6379/0"
+    depends_on:
+      schemasense-db:
+        condition: service_healthy
+      schemasense-redis:
+        condition: service_healthy
+      schemasense-migration:
+        condition: service_completed_successfully
+    networks:
+      - schemasense_backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
+networks:
+  schemasense_ingress:
+    driver: bridge
+  schemasense_backend:
+    driver: bridge
+    internal: true
+
+volumes:
+  schemasense_platform_data:
+  schemasense_redis_data:

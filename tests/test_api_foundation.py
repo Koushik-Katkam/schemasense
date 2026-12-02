@@ -243,3 +243,94 @@ def test_cross_tenant_connection_isolation_enforced() -> None:
     # Unauthorized cross-tenant access
     with pytest.raises(PermissionError, match="not authorized to access connection"):
         resolve_connection_reference("hr_vault", requesting_tenant_id="marketing")
+
+
+@pytest.mark.unit
+def test_advanced_readiness_fails_closed_when_unconfigured() -> None:
+    """F03 / OPS-01: Advanced Mode must return HTTP 503 not_ready when DB/Redis/secret are missing."""
+    adv_cfg = PlatformConfig(mode="advanced", platform_db_url=None, redis_url=None)
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    startup_resp = client.get("/health/startup")
+    assert startup_resp.status_code == 503
+    assert startup_resp.json()["status"] == "not_ready"
+
+    ready_resp = client.get("/health/ready")
+    assert ready_resp.status_code == 503
+    ready_data = ready_resp.json()
+    assert ready_data["status"] == "not_ready"
+    assert ready_data["components"]["platform_db"]["status"] == "unavailable"
+    assert ready_data["components"]["redis_broker"]["status"] == "unavailable"
+
+
+@pytest.mark.unit
+def test_advanced_readiness_verifies_migrated_db_and_redis(tmp_path) -> None:
+    """OPS-01: Advanced Mode readiness passes only with migrated DB + live Redis PING + valid config."""
+    from unittest.mock import MagicMock, patch
+
+    from schemasense.db.migrate import upgrade
+
+    db_file = tmp_path / "ready_test.db"
+    db_url = f"sqlite:///{db_file}"
+    upgrade(revision="head", db_url=db_url)
+
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://localhost:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    mock_redis = MagicMock()
+    mock_redis.ping.return_value = True
+    with patch("redis.from_url", return_value=mock_redis):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ready"
+    assert data["components"]["platform_db"]["status"] == "available"
+    assert data["components"]["redis_broker"]["status"] == "available"
+
+
+@pytest.mark.unit
+def test_advanced_readiness_fails_on_unmigrated_db(tmp_path) -> None:
+    """OPS-01: Advanced Mode readiness returns 503 when DB exists but lacks Alembic migrations."""
+    from unittest.mock import MagicMock, patch
+
+    db_file = tmp_path / "unmigrated.db"
+    db_file.touch()
+    db_url = f"sqlite:///{db_file}"
+
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://localhost:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    mock_redis = MagicMock()
+    mock_redis.ping.return_value = True
+    with patch("redis.from_url", return_value=mock_redis):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 503
+    data = resp.json()
+    assert data["status"] == "not_ready"
+    assert data["components"]["platform_db"]["status"] == "unavailable"
+
+
+@pytest.mark.unit
+def test_strict_startup_rejects_insecure_default_secret() -> None:
+    """SEC-04: Strict Advanced Mode startup must reject missing DB/Redis or insecure dev JWT secrets."""
+    cfg = PlatformConfig(mode="advanced", strict_startup=True)
+    with pytest.raises(RuntimeError, match="Advanced Mode startup validation failed"):
+        cfg.enforce_startup_invariants()

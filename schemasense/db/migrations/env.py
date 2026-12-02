@@ -1,22 +1,22 @@
-"""Alembic Environment Script for SchemaSense 2.0 Platform Migrations."""
+"""Alembic Environment Script for SchemaSense Platform Migrations."""
 
 from __future__ import annotations
 
 import logging
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 # Ensure all models are registered in Base.metadata
 import schemasense.db.models  # noqa: F401
-from alembic import context
 from schemasense.config import get_platform_config
 from schemasense.db.base import Base
 
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 logger = logging.getLogger("alembic.env")
 target_metadata = Base.metadata

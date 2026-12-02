@@ -234,9 +234,9 @@ def test_rate_limit_middleware_enforces_quota():
 
 
 def test_exempt_probes_never_rate_limited():
-    """Verifies that liveness, readiness, and metrics endpoints are never throttled."""
+    """Verifies that liveness, startup, readiness, and metrics endpoints are never throttled."""
     cfg = PlatformConfig(
-        mode="advanced",
+        mode="simple",
         rate_limit_enabled=True,
         rate_limit_per_minute=2,
     )
@@ -249,6 +249,8 @@ def test_exempt_probes_never_rate_limited():
     for _ in range(10):
         res_live = client.get("/health/live")
         assert res_live.status_code == 200
+        res_startup = client.get("/health/startup")
+        assert res_startup.status_code == 200
         res_ready = client.get("/health/ready")
         assert res_ready.status_code == 200
         res_metrics = client.get("/metrics")

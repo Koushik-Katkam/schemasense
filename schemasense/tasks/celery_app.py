@@ -44,7 +44,12 @@ def get_celery_app() -> Any:
     broker_url = cfg.celery_broker_url or "redis://localhost:6379/0"
     backend_url = cfg.celery_result_backend or broker_url
 
-    app = Celery("schemasense", broker=broker_url, backend=backend_url)
+    app = Celery(
+        "schemasense",
+        broker=broker_url,
+        backend=backend_url,
+        include=["schemasense.tasks.tasks"],
+    )
 
     # Mandatory Correction 11: At-least-once execution, durable leasing, bounded timeouts
     app.conf.update(
@@ -62,3 +67,7 @@ def get_celery_app() -> Any:
 
     _CELERY_APP = app
     return _CELERY_APP
+
+
+# Standard Celery application handle for CLI discovery (`celery -A schemasense.tasks.celery_app ...`)
+app = get_celery_app()

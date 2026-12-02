@@ -422,3 +422,19 @@ def test_ui_switching_from_evaluation_to_oauth_clears_local_operator(monkeypatch
         at.session_state.auth_avatar
         == "https://lh3.googleusercontent.com/avatar_jane.png"
     )
+
+
+def test_ui_advanced_mode_disables_direct_db_connection(monkeypatch):
+    """UX-01 / F12: Advanced Mode blocks direct-to-DB forms inside Streamlit."""
+    monkeypatch.setenv("SCHEMASENSE_MODE", "advanced")
+    monkeypatch.setenv("SCHEMASENSE_GATEWAY_URL", "https://gateway.internal:8000")
+
+    at = AppTest.from_file(APP_PATH, default_timeout=20)
+    at.run()
+    assert not at.exception
+
+    assert not any("Database Engine" in s.label for s in at.sidebar.selectbox)
+    assert any(
+        "direct database connections from this console are disabled" in info.value
+        for info in at.sidebar.info
+    )

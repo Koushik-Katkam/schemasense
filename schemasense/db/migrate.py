@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from pathlib import Path
 
+from alembic import command
 from alembic.config import Config
 from alembic.util.exc import CommandError
 
-from alembic import command
 from schemasense.config import get_platform_config
 
 logger = logging.getLogger("schemasense.db.migrate")
@@ -26,13 +25,26 @@ def get_alembic_config(
     db_url: str | None = None, config_path: str | None = None
 ) -> Config:
     """Constructs an Alembic Config object pointed to the platform database."""
-    base_dir = Path(__file__).resolve().parent.parent.parent
-    ini_file = config_path or str(base_dir / "alembic.ini")
+    pkg_db_dir = Path(__file__).resolve().parent
+    repo_root = pkg_db_dir.parent.parent
+    pkg_ini = pkg_db_dir / "alembic.ini"
+    root_ini = repo_root / "alembic.ini"
 
-    if not os.path.exists(ini_file):
+    if config_path is not None:
+        ini_file = Path(config_path)
+    elif pkg_ini.exists():
+        ini_file = pkg_ini
+    else:
+        ini_file = root_ini
+
+    if not ini_file.exists():
         raise FileNotFoundError(f"Alembic configuration file not found at: {ini_file}")
 
-    alembic_cfg = Config(ini_file)
+    alembic_cfg = Config(str(ini_file))
+
+    pkg_migrations_dir = pkg_db_dir / "migrations"
+    if pkg_migrations_dir.is_dir():
+        alembic_cfg.set_main_option("script_location", str(pkg_migrations_dir))
 
     target_url = db_url or get_platform_config().platform_db_url
     if target_url:

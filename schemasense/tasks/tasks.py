@@ -13,7 +13,7 @@ from schemasense.agent import (
     start_agent_run,
 )
 from schemasense.agent.tools import ExecutionContext
-from schemasense.api.events import get_event_store
+from schemasense.events import get_event_store
 from schemasense.observability.metrics import (
     record_agent_run,
     record_queue_task,
