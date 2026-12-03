@@ -131,7 +131,12 @@ def _decode_with_jwk_json(
                 audience=audience,
                 options=options,  # type: ignore[arg-type]
             )
-        except (jwt.InvalidSignatureError, jwt.InvalidKeyError, TypeError) as exc:
+        except (
+            jwt.InvalidSignatureError,
+            jwt.InvalidKeyError,
+            TypeError,
+            ValueError,
+        ) as exc:
             last_sig_err = exc
             continue
     raise last_sig_err or ValueError("JWT signature verification failed against JWKS.")

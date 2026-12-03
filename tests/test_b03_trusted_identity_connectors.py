@@ -280,11 +280,12 @@ def test_iap_rejects_unsigned_header_and_verifies_signed_assertion(
     )
     assert spoof_resp.status_code == 401
 
-    # Signed ES256 IAP assertion succeeds even when an RSA key precedes the EC key in JWKS
+    # Signed ES256 IAP assertion succeeds even when oct and RSA keys precede the EC key in JWKS
     rsa_priv, rsa_jwks = _generate_rsa_jwk_pair(kid="rsa-first")
     mixed_jwks = json.dumps(
         {
             "keys": [
+                {"kty": "oct", "kid": "oct-first", "k": "c2VjcmV0LWtleS1mb3Itandrcw"},
                 json.loads(rsa_jwks)["keys"][0],
                 json.loads(iap_jwks)["keys"][0],
             ]
