@@ -10,7 +10,9 @@ from __future__ import annotations
 import logging
 import os
 from typing import Literal
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote, urlparse
+
+from sqlalchemy.engine import URL
 
 logger = logging.getLogger("schemasense.config")
 
@@ -123,10 +125,14 @@ class PlatformConfig:
             db_name = os.getenv("SCHEMASENSE_PLATFORM_DB_NAME", "schemasense_platform")
             db_port = os.getenv("SCHEMASENSE_PLATFORM_DB_PORT", "5432")
             if db_host and db_user is not None and db_password is not None:
-                resolved_db_url = (
-                    f"postgresql+psycopg2://{quote_plus(db_user)}:{quote_plus(db_password)}"
-                    f"@{db_host}:{db_port}/{quote_plus(db_name)}"
-                )
+                resolved_db_url = URL.create(
+                    "postgresql+psycopg2",
+                    username=db_user,
+                    password=db_password,
+                    host=db_host,
+                    port=int(db_port),
+                    database=db_name,
+                ).render_as_string(hide_password=False)
         self.platform_db_url: str | None = resolved_db_url
 
         resolved_redis_url = redis_url or os.getenv("REDIS_URL")
@@ -136,7 +142,9 @@ class PlatformConfig:
             redis_db = os.getenv("REDIS_DB", "0")
             redis_password = os.getenv("REDIS_PASSWORD")
             if redis_host:
-                auth_part = f":{quote_plus(redis_password)}@" if redis_password else ""
+                auth_part = (
+                    f":{quote(redis_password, safe='')}@" if redis_password else ""
+                )
                 resolved_redis_url = (
                     f"redis://{auth_part}{redis_host}:{redis_port}/{redis_db}"
                 )

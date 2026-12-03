@@ -340,22 +340,28 @@ def test_strict_startup_rejects_insecure_default_secret() -> None:
 def test_component_credential_url_encoding_and_alembic_percent_escape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Component DB/Redis env vars safely URL-encode '@', '#', and '%' without breaking Alembic."""
+    """Component DB/Redis env vars preserve spaces/specials and keep DB name unencoded."""
+    from sqlalchemy.engine import make_url
+
     from schemasense.db.migrate import get_alembic_config
 
     monkeypatch.delenv("SCHEMASENSE_PLATFORM_DB_URL", raising=False)
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_HOST", "db.internal")
     monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_USER", "svc@user")
-    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_PASSWORD", "p@ss#100%!")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_PASSWORD", "two words#100%!")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_NAME", "tenant@west")
     monkeypatch.setenv("REDIS_HOST", "redis.internal")
-    monkeypatch.setenv("REDIS_PASSWORD", "r#d!s@pw%9")
+    monkeypatch.setenv("REDIS_PASSWORD", "two words#pw%9")
 
     cfg = PlatformConfig(mode="advanced")
     assert cfg.platform_db_url is not None
-    assert "svc%40user:p%40ss%23100%25%21@db.internal:5432" in cfg.platform_db_url
-    assert cfg.redis_url is not None
-    assert "redis://:r%23d%21s%40pw%259@redis.internal:6379/0" == cfg.redis_url
+    parsed_db = make_url(cfg.platform_db_url)
+    assert parsed_db.username == "svc@user"
+    assert parsed_db.password == "two words#100%!"
+    assert parsed_db.database == "tenant@west"
+
+    assert cfg.redis_url == "redis://:two%20words%23pw%259@redis.internal:6379/0"
 
     alembic_cfg = get_alembic_config(db_url=cfg.platform_db_url)
     assert alembic_cfg.get_main_option("sqlalchemy.url") == cfg.platform_db_url
@@ -365,7 +371,7 @@ def test_component_credential_url_encoding_and_alembic_percent_escape(
 def test_advanced_readiness_checks_distinct_celery_broker(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Readiness must fail if CELERY_BROKER_URL differs from REDIS_URL and is unreachable."""
+    """Readiness checks distinct Redis and non-Redis (AMQP) CELERY_BROKER_URL endpoints."""
     from unittest.mock import MagicMock, patch
 
     from schemasense.db.migrate import upgrade
@@ -401,3 +407,25 @@ def test_advanced_readiness_checks_distinct_celery_broker(
     assert data["status"] == "not_ready"
     assert data["components"]["redis_broker"]["status"] == "available"
     assert data["components"]["celery_broker"]["status"] == "unavailable"
+
+    # Non-Redis AMQP broker should be probed via kombu.Connection, not redis.from_url
+    monkeypatch.setenv("CELERY_BROKER_URL", "amqp://guest:guest@rabbitmq:5672//")
+    amqp_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://healthy-redis:6379/0",
+    )
+    set_platform_config(amqp_cfg)
+    amqp_client = TestClient(create_app(amqp_cfg))
+    kombu_conn = MagicMock()
+    with (
+        patch("redis.from_url", side_effect=_fake_from_url),
+        patch("kombu.Connection", return_value=kombu_conn) as mock_kombu_cls,
+    ):
+        amqp_resp = amqp_client.get("/health/ready")
+
+    assert amqp_resp.status_code == 200
+    assert amqp_resp.json()["components"]["celery_broker"]["status"] == "available"
+    mock_kombu_cls.assert_called_once()
+    kombu_conn.ensure_connection.assert_called_once_with(max_retries=1)

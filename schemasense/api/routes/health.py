@@ -93,6 +93,42 @@ def _check_redis_endpoint(name: str, url: str) -> tuple[ComponentHealth, bool]:
                 pass
 
 
+def _check_celery_broker_endpoint(name: str, url: str) -> tuple[ComponentHealth, bool]:
+    if url.startswith(("redis://", "rediss://", "unix://")):
+        return _check_redis_endpoint(name, url)
+
+    conn = None
+    try:
+        import kombu
+
+        conn = kombu.Connection(url, connect_timeout=2)
+        conn.ensure_connection(max_retries=1)
+        return (
+            ComponentHealth(
+                name=name,
+                status="available",
+                details="Celery broker endpoint responsive.",
+            ),
+            True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Celery broker readiness check '%s' failed: %s", name, exc)
+        return (
+            ComponentHealth(
+                name=name,
+                status="unavailable",
+                details="Celery broker endpoint unreachable.",
+            ),
+            False,
+        )
+    finally:
+        if conn is not None and hasattr(conn, "release"):
+            try:
+                conn.release()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 @router.get(
     "/health/live",
     response_model=LivenessResponse,
@@ -290,7 +326,7 @@ def readiness_probe() -> JSONResponse:
             is_ready = False
 
     if cfg.celery_broker_url and cfg.celery_broker_url != cfg.redis_url:
-        broker_health, broker_ok = _check_redis_endpoint(
+        broker_health, broker_ok = _check_celery_broker_endpoint(
             "celery_broker", cfg.celery_broker_url
         )
         components["celery_broker"] = broker_health

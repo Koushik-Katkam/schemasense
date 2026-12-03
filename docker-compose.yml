@@ -2,9 +2,10 @@
 # SchemaSense — Local Development Sandbox Compose (NOT FOR PRODUCTION)
 # For hardened enterprise deployments, use docker-compose.enterprise.yml
 # with injected secrets and internal networks.
-# Note: Changing DB credentials on an existing `schemasense_platform_data`
-# volume requires updating the Postgres role password in place (ALTER ROLE)
-# or recreating the volume with `docker compose down -v`.
+# Upgrade Note: If reusing an existing `schemasense_platform_data` volume
+# created with legacy credentials, either set SCHEMASENSE_DEV_DB_USER and
+# SCHEMASENSE_DEV_DB_PASSWORD to the retained credentials or update the role
+# password in place (ALTER ROLE) before switching to the new defaults.
 # ==============================================================================
 services:
   # ----------------------------------------------------------------------------
