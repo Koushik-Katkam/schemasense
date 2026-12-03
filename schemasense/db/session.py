@@ -15,15 +15,26 @@ from schemasense.db.base import Base
 logger = logging.getLogger("schemasense.db")
 
 _ENGINE: Engine | None = None
+_ENGINE_URL: str | None = None
 _SESSION_FACTORY: sessionmaker[Session] | None = None
+
+
+def reset_db_engine() -> None:
+    """Disposes cached platform engine and session factory (for test isolation)."""
+    global _ENGINE, _ENGINE_URL, _SESSION_FACTORY
+    if _ENGINE is not None:
+        try:
+            _ENGINE.dispose()
+        except Exception:  # noqa: BLE001
+            pass
+    _ENGINE = None
+    _ENGINE_URL = None
+    _SESSION_FACTORY = None
 
 
 def get_engine(db_url: str | None = None) -> Engine:
     """Returns the platform database engine, initializing connection pooling."""
-    global _ENGINE
-    if _ENGINE is not None and db_url is None:
-        return _ENGINE
-
+    global _ENGINE, _ENGINE_URL, _SESSION_FACTORY
     url = db_url or get_platform_config().platform_db_url
     if not url:
         # Simple Mode or unconfigured platform DB: raise descriptive error
@@ -31,6 +42,12 @@ def get_engine(db_url: str | None = None) -> Engine:
             "SchemaSense platform database is not configured. "
             "Set SCHEMASENSE_PLATFORM_DB_URL or configure Advanced Mode."
         )
+
+    if _ENGINE is not None and db_url is None and _ENGINE_URL == url:
+        return _ENGINE
+
+    if _ENGINE is not None and db_url is None and _ENGINE_URL != url:
+        reset_db_engine()
 
     engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
     if "sqlite" in url:
@@ -40,16 +57,18 @@ def get_engine(db_url: str | None = None) -> Engine:
     engine = create_engine(url, **engine_kwargs)
     if db_url is None:
         _ENGINE = engine
+        _ENGINE_URL = url
+        _SESSION_FACTORY = None
     return engine
 
 
 def get_session_factory(db_url: str | None = None) -> sessionmaker[Session]:
     """Returns the thread-safe sessionmaker bound to the platform engine."""
     global _SESSION_FACTORY
+    engine = get_engine(db_url)
     if _SESSION_FACTORY is not None and db_url is None:
         return _SESSION_FACTORY
 
-    engine = get_engine(db_url)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     if db_url is None:
         _SESSION_FACTORY = factory

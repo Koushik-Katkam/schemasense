@@ -31,6 +31,20 @@ _INSECURE_DEFAULT_SECRETS: frozenset[str] = frozenset(
 )
 
 
+_DISALLOWED_JWT_ALGORITHMS: frozenset[str] = frozenset(
+    {"none", "hs256", "hs384", "hs512"}
+)
+_DEFAULT_OIDC_ALGORITHMS: tuple[str, ...] = ("RS256", "ES256", "EdDSA")
+_DEFAULT_IAP_JWKS_URL = "https://www.gstatic.com/iap/verify/public_key-jwk"
+
+
+def _parse_csv_env(name: str, explicit: list[str] | None = None) -> list[str]:
+    if explicit is not None:
+        return [item.strip() for item in explicit if item and item.strip()]
+    raw = os.getenv(name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
 class PlatformConfig:
     """Immutable, validated configuration for SchemaSense."""
 
@@ -47,6 +61,19 @@ class PlatformConfig:
         telemetry_enabled: bool | None = None,
         otel_exporter_endpoint: str | None = None,
         strict_startup: bool | None = None,
+        oidc_issuer: str | None = None,
+        oidc_audience: str | None = None,
+        oidc_jwks_url: str | None = None,
+        oidc_jwks_json: str | None = None,
+        oidc_algorithms: list[str] | None = None,
+        iap_enabled: bool | None = None,
+        iap_audience: str | None = None,
+        iap_jwks_url: str | None = None,
+        iap_jwks_json: str | None = None,
+        connection_encryption_key: str | None = None,
+        allowed_db_dialects: list[str] | None = None,
+        allowed_db_hosts: list[str] | None = None,
+        require_tls_for_remote_db: bool | None = None,
     ) -> None:
         raw_strict = (
             strict_startup
@@ -179,6 +206,76 @@ class PlatformConfig:
             "OTEL_EXPORTER_OTLP_ENDPOINT"
         )
 
+        # Trusted Identity (OIDC / JWKS & Signed IAP)
+        self.oidc_issuer: str | None = (
+            oidc_issuer or os.getenv("SCHEMASENSE_OIDC_ISSUER") or None
+        )
+        self.oidc_audience: str | None = (
+            oidc_audience or os.getenv("SCHEMASENSE_OIDC_AUDIENCE") or None
+        )
+        self.oidc_jwks_url: str | None = (
+            oidc_jwks_url or os.getenv("SCHEMASENSE_OIDC_JWKS_URL") or None
+        )
+        self.oidc_jwks_json: str | None = (
+            oidc_jwks_json or os.getenv("SCHEMASENSE_OIDC_JWKS_JSON") or None
+        )
+        raw_algs = _parse_csv_env("SCHEMASENSE_OIDC_ALGORITHMS", oidc_algorithms)
+        filtered_algs = [
+            alg for alg in raw_algs if alg.lower() not in _DISALLOWED_JWT_ALGORITHMS
+        ]
+        self.oidc_algorithms: list[str] = filtered_algs or list(
+            _DEFAULT_OIDC_ALGORITHMS
+        )
+
+        self.iap_enabled: bool = (
+            iap_enabled
+            if iap_enabled is not None
+            else os.getenv("SCHEMASENSE_IAP_ENABLED", "false").lower() == "true"
+        )
+        self.iap_audience: str | None = (
+            iap_audience or os.getenv("SCHEMASENSE_IAP_AUDIENCE") or None
+        )
+        self.iap_jwks_url: str = (
+            iap_jwks_url
+            or os.getenv("SCHEMASENSE_IAP_JWKS_URL")
+            or _DEFAULT_IAP_JWKS_URL
+        )
+        self.iap_jwks_json: str | None = (
+            iap_jwks_json or os.getenv("SCHEMASENSE_IAP_JWKS_JSON") or None
+        )
+
+        # Connector Encryption & Egress Governance
+        self.connection_encryption_key: str | None = (
+            connection_encryption_key
+            or os.getenv("SCHEMASENSE_CONNECTION_ENCRYPTION_KEY")
+            or os.getenv("SCHEMASENSE_CONNECTION_ENCRYPTION_KEYS")
+            or None
+        )
+        raw_dialects = _parse_csv_env(
+            "SCHEMASENSE_ALLOWED_DB_DIALECTS", allowed_db_dialects
+        )
+        self.allowed_db_dialects: list[str] = [d.lower() for d in raw_dialects] or [
+            "postgresql",
+            "mysql",
+            "sqlite",
+        ]
+        self.allowed_db_hosts: list[str] = _parse_csv_env(
+            "SCHEMASENSE_ALLOWED_DB_HOSTS", allowed_db_hosts
+        )
+        self.require_tls_for_remote_db: bool = (
+            require_tls_for_remote_db
+            if require_tls_for_remote_db is not None
+            else os.getenv(
+                "SCHEMASENSE_REQUIRE_TLS_FOR_REMOTE_DB",
+                "true" if self.mode == "advanced" else "false",
+            ).lower()
+            == "true"
+        )
+
+    @property
+    def is_oidc_configured(self) -> bool:
+        return bool(self.oidc_issuer or self.oidc_jwks_url or self.oidc_jwks_json)
+
     @property
     def is_advanced_mode(self) -> bool:
         return self.mode == "advanced"
@@ -191,6 +288,8 @@ class PlatformConfig:
         """Validates mandatory enterprise settings when running in Advanced Mode."""
         if self.is_simple_mode:
             return []
+
+        from schemasense.auth import is_production_environment
 
         errors: list[str] = []
         clean_secret = (self.jwt_secret_key or "").strip()
@@ -210,6 +309,25 @@ class PlatformConfig:
             errors.append(
                 "REDIS_URL or CELERY_BROKER_URL must be configured in Advanced Mode."
             )
+        if self.iap_enabled and not self.iap_audience:
+            errors.append(
+                "SCHEMASENSE_IAP_AUDIENCE must be configured when SCHEMASENSE_IAP_ENABLED=true."
+            )
+        if is_production_environment():
+            if not (self.is_oidc_configured or self.iap_enabled):
+                errors.append(
+                    "Production Advanced Mode requires OIDC (SCHEMASENSE_OIDC_ISSUER/JWKS) "
+                    "or signed IAP (SCHEMASENSE_IAP_ENABLED=true)."
+                )
+            if self.oidc_issuer and not (self.oidc_jwks_url or self.oidc_jwks_json):
+                errors.append(
+                    "SCHEMASENSE_OIDC_JWKS_URL (or OIDC JWKS JSON) must be configured in production."
+                )
+            clean_enc = (self.connection_encryption_key or "").strip()
+            if not clean_enc or len(clean_enc) < 16:
+                errors.append(
+                    "SCHEMASENSE_CONNECTION_ENCRYPTION_KEY must be configured in production."
+                )
         return errors
 
     def enforce_startup_invariants(self) -> None:
@@ -285,6 +403,14 @@ def resolve_connection_reference(
         PermissionError: If tenant does not own the connection.
     """
     clean_id = connection_id.strip()
+    cfg = get_platform_config()
+    if cfg.is_advanced_mode and cfg.platform_db_url:
+        from schemasense.connectors import resolve_database_connection_uri
+
+        return resolve_database_connection_uri(
+            clean_id, requesting_tenant_id=requesting_tenant_id
+        )
+
     if clean_id not in _CONNECTION_REGISTRY:
         raise KeyError(f"Connection reference '{clean_id}' not found.")
 
