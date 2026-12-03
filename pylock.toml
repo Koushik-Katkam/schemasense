@@ -14,14 +14,14 @@ sha256 = "9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598"
 
 [[packages]]
 name = "altair"
-version = "5.5.0"
+version = "6.3.0"
 
 [[packages.wheels]]
-name = "altair-5.5.0-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/aa/f3/0b6ced594e51cc95d8c1fc1640d3623770d01e4969d29c0bd09945fafefa/altair-5.5.0-py3-none-any.whl"
+name = "altair-6.3.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/ca/b9/10a8bb13a0462e0bc4e02c0b7b8237dc24ab590f5bb4be94bec5e8f1d532/altair-6.3.0-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "91a310b926508d560fe0148d02a194f38b824122641ef528113d029fcd129f8c"
+sha256 = "7defb6ca730676dfc99a299768e2769f51585fcb3dc960ea71aacc368929d65e"
 
 [[packages]]
 name = "amqp"
@@ -146,14 +146,14 @@ sha256 = "10b7ab4387355ad9361d5b89bc0f6758e48099017be173241c4e0f20d9e1dad2"
 
 [[packages]]
 name = "cachetools"
-version = "5.5.2"
+version = "6.2.6"
 
 [[packages.wheels]]
-name = "cachetools-5.5.2-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/72/76/20fa66124dbe6be5cafeb312ece67de6b61dd91a0247d1ea13db4ebb33c2/cachetools-5.5.2-py3-none-any.whl"
+name = "cachetools-6.2.6-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/90/45/f458fa2c388e79dd9d8b9b0c99f1d31b568f27388f2fdba7bb66bbc0c6ed/cachetools-6.2.6-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "d26a22bcc62eb95c3beabd9f1ee5e820d3d2704fe2967cbe350e20c8ffcd3f0a"
+sha256 = "8c9717235b3c651603fff0076db52d6acbfd1b338b8ed50256092f7ce9c85bda"
 
 [[packages]]
 name = "celery"
@@ -861,14 +861,14 @@ sha256 = "31a85c2717bc41dd818f3c62908685ff9eebcb68588213745b14a6ee9e7df7c9"
 
 [[packages]]
 name = "packaging"
-version = "24.2"
+version = "26.4"
 
 [[packages.wheels]]
-name = "packaging-24.2-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/88/ef/eb23f262cca3c0c4eb7ab1933c3b1f03d021f2c48f54763065b6f0e321be/packaging-24.2-py3-none-any.whl"
+name = "packaging-26.4-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "09abb1bccd265c01f4a3aa3f7a7db064b36514d2cba19a2f694fe6150451a759"
+sha256 = "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
 
 [[packages]]
 name = "pandas"
@@ -894,14 +894,14 @@ sha256 = "a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189"
 
 [[packages]]
 name = "pillow"
-version = "11.3.0"
+version = "12.3.0"
 
 [[packages.wheels]]
-name = "pillow-11.3.0-cp312-cp312-win_amd64.whl"
-url = "https://files.pythonhosted.org/packages/8c/ce/e7dfc873bdd9828f3b6e5c2bbb74e47a98ec23cc5c74fc4e54462f0d9204/pillow-11.3.0-cp312-cp312-win_amd64.whl"
+name = "pillow-12.3.0-cp312-cp312-win_amd64.whl"
+url = "https://files.pythonhosted.org/packages/45/89/da2f7971a317f83d807fdd4065c0af40208e59e692cc43d315a71a0e96d1/pillow-12.3.0-cp312-cp312-win_amd64.whl"
 
 [packages.wheels.hashes]
-sha256 = "a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d"
+sha256 = "a2b55dd6b2a4c4b7d87ffa56bdb33fdc5fdb9a462173861a7bc097f17d91cb09"
 
 [[packages]]
 name = "pip"
@@ -993,14 +993,14 @@ sha256 = "01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2"
 
 [[packages]]
 name = "protobuf"
-version = "5.29.6"
+version = "6.33.6"
 
 [[packages.wheels]]
-name = "protobuf-5.29.6-cp310-abi3-win_amd64.whl"
-url = "https://files.pythonhosted.org/packages/1c/66/2dc736a4d576847134fb6d80bd995c569b13cdc7b815d669050bf0ce2d2c/protobuf-5.29.6-cp310-abi3-win_amd64.whl"
+name = "protobuf-6.33.6-cp310-abi3-win_amd64.whl"
+url = "https://files.pythonhosted.org/packages/76/5d/683efcd4798e0030c1bab27374fd13a89f7c2515fb1f3123efdfaa5eab57/protobuf-6.33.6-cp310-abi3-win_amd64.whl"
 
 [packages.wheels.hashes]
-sha256 = "7e6ad413275be172f67fdee0f43484b6de5a904cc1c3ea9804cb6fe2ff366eda"
+sha256 = "0cd27b587afca21b7cfa59a74dcbd48a50f0a6400cfb59391340ad729d91d326"
 
 [[packages]]
 name = "psycopg2-binary"
@@ -1290,14 +1290,14 @@ sha256 = "6c3d97604e4c5ce9f714898e05401a0445a641cfa276432b0a648c80856f6a3f"
 
 [[packages]]
 name = "rich"
-version = "13.9.4"
+version = "15.0.0"
 
 [[packages.wheels]]
-name = "rich-13.9.4-py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/19/71/39c7c0d87f8d4e6c020a393182060eaefeeae6c01dab6a84ec346f2567df/rich-13.9.4-py3-none-any.whl"
+name = "rich-15.0.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "6049d5e6ec054bf2779ab3358186963bac2ea89175919d699e378b99738c2a90"
+sha256 = "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
 
 [[packages]]
 name = "rpds-py"
@@ -1411,14 +1411,14 @@ sha256 = "478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4"
 
 [[packages]]
 name = "streamlit"
-version = "1.42.2"
+version = "1.54.0"
 
 [[packages.wheels]]
-name = "streamlit-1.42.2-py2.py3-none-any.whl"
-url = "https://files.pythonhosted.org/packages/e4/08/c962e38f4450dafb98af49f8988a736dd67ae9cc26a5704c43269f506bc8/streamlit-1.42.2-py2.py3-none-any.whl"
+name = "streamlit-1.54.0-py3-none-any.whl"
+url = "https://files.pythonhosted.org/packages/48/1d/40de1819374b4f0507411a60f4d2de0d620a9b10c817de5925799132b6c9/streamlit-1.54.0-py3-none-any.whl"
 
 [packages.wheels.hashes]
-sha256 = "e2516c7fcd17a11a85cc1999fae58ace0a6458e2b4c1a411ed3d75b1aee2eb93"
+sha256 = "a7b67d6293a9f5f6b4d4c7acdbc4980d7d9f049e78e404125022ecb1712f79fc"
 
 [[packages]]
 name = "tenacity"

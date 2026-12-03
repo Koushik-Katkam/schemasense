@@ -3,7 +3,7 @@
 # Use with: pip install -r requirements.txt -c constraints.txt
 
 # Core runtime dependencies
-streamlit==1.42.2
+streamlit==1.54.0
 google-genai==2.33.0
 pandas==2.3.3
 plotly==7.2.0
