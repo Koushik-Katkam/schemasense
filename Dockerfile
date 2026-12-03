@@ -2,7 +2,7 @@
 # ==============================================================================
 # Stage 1: Build Native Rust Core (schemasense-core PyO3 ABI3 Wheel)
 # ==============================================================================
-FROM rust:1.80-slim-bookworm AS rust-builder
+FROM rust:1-slim-bookworm AS rust-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
