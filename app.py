@@ -16,7 +16,6 @@ from schemasense.ai_agent import (
     extract_sql_from_text,
     get_session_agent,
     load_api_keys,
-    verify_schema_fidelity,
 )
 from schemasense.connection import (
     AccountPrivilegeReport,
@@ -2026,20 +2025,13 @@ with tab_chat:
                                     dialect=st.session_state.db_type or "postgres",
                                     allowed_tables=allowed_tables,
                                 )
-                                hallucinations = verify_schema_fidelity(
-                                    val_res.extracted_tables, allowed_tables
-                                )
-                                if hallucinations:
-                                    st.warning(
-                                        f"Schema Grounding Alert: Query references tables not present in active schema: {', '.join(hallucinations)}."
-                                    )
-                                elif not val_res.is_valid:
-                                    st.warning(
-                                        f"Draft SQL Validation Alert: {val_res.error_message}"
-                                    )
-                                else:
+                                if val_res.is_valid:
                                     st.info(
                                         "SQL draft validated against active schema and loaded into the SQL Guard Sandbox."
+                                    )
+                                else:
+                                    st.warning(
+                                        f"Draft SQL Validation Alert: {val_res.error_message}"
                                     )
                             except Exception:  # noqa: BLE001
                                 st.info(

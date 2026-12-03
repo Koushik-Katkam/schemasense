@@ -334,3 +334,70 @@ def test_strict_startup_rejects_insecure_default_secret() -> None:
     cfg = PlatformConfig(mode="advanced", strict_startup=True)
     with pytest.raises(RuntimeError, match="Advanced Mode startup validation failed"):
         cfg.enforce_startup_invariants()
+
+
+@pytest.mark.unit
+def test_component_credential_url_encoding_and_alembic_percent_escape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Component DB/Redis env vars safely URL-encode '@', '#', and '%' without breaking Alembic."""
+    from schemasense.db.migrate import get_alembic_config
+
+    monkeypatch.delenv("SCHEMASENSE_PLATFORM_DB_URL", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_HOST", "db.internal")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_USER", "svc@user")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_PASSWORD", "p@ss#100%!")
+    monkeypatch.setenv("REDIS_HOST", "redis.internal")
+    monkeypatch.setenv("REDIS_PASSWORD", "r#d!s@pw%9")
+
+    cfg = PlatformConfig(mode="advanced")
+    assert cfg.platform_db_url is not None
+    assert "svc%40user:p%40ss%23100%25%21@db.internal:5432" in cfg.platform_db_url
+    assert cfg.redis_url is not None
+    assert "redis://:r%23d%21s%40pw%259@redis.internal:6379/0" == cfg.redis_url
+
+    alembic_cfg = get_alembic_config(db_url=cfg.platform_db_url)
+    assert alembic_cfg.get_main_option("sqlalchemy.url") == cfg.platform_db_url
+
+
+@pytest.mark.unit
+def test_advanced_readiness_checks_distinct_celery_broker(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Readiness must fail if CELERY_BROKER_URL differs from REDIS_URL and is unreachable."""
+    from unittest.mock import MagicMock, patch
+
+    from schemasense.db.migrate import upgrade
+
+    db_file = tmp_path / "broker_ready.db"
+    db_url = f"sqlite:///{db_file}"
+    upgrade(revision="head", db_url=db_url)
+
+    monkeypatch.setenv("CELERY_BROKER_URL", "redis://unreachable-broker:6379/1")
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://healthy-redis:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    def _fake_from_url(url: str, **kwargs: Any):
+        client_mock = MagicMock()
+        if "unreachable-broker" in url:
+            client_mock.ping.side_effect = ConnectionError("broker down")
+        else:
+            client_mock.ping.return_value = True
+        return client_mock
+
+    with patch("redis.from_url", side_effect=_fake_from_url):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 503
+    data = resp.json()
+    assert data["status"] == "not_ready"
+    assert data["components"]["redis_broker"]["status"] == "available"
+    assert data["components"]["celery_broker"]["status"] == "unavailable"

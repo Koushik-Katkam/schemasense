@@ -48,7 +48,8 @@ def get_alembic_config(
 
     target_url = db_url or get_platform_config().platform_db_url
     if target_url:
-        alembic_cfg.set_main_option("sqlalchemy.url", target_url)
+        # Alembic uses ConfigParser interpolation; escape '%' in URL-encoded credentials
+        alembic_cfg.set_main_option("sqlalchemy.url", target_url.replace("%", "%%"))
 
     return alembic_cfg
 

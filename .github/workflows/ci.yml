@@ -236,3 +236,54 @@ jobs:
           name: coverage-integration
           path: coverage-integration.xml
           retention-days: 7
+
+  package-and-boot:
+    name: QA-01 Package Install, Worker Discovery & Compose Boot
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [lint-and-unit-tests, rust-core-clippy-and-test]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build clean root & native wheels and verify empty-directory boot
+        run: |
+          mkdir -p /tmp/ss_pkg_check/src /tmp/ss_pkg_check/dist /tmp/ss_pkg_check/empty
+          git archive HEAD | tar -x -C /tmp/ss_pkg_check/src
+          python -m venv /tmp/ss_pkg_check/venv
+          /tmp/ss_pkg_check/venv/bin/pip install --upgrade pip setuptools wheel maturin
+          /tmp/ss_pkg_check/venv/bin/maturin build --release --manifest-path /tmp/ss_pkg_check/src/crates/schemasense_core/Cargo.toml --out /tmp/ss_pkg_check/dist
+          /tmp/ss_pkg_check/venv/bin/pip wheel --no-deps --no-build-isolation /tmp/ss_pkg_check/src -w /tmp/ss_pkg_check/dist
+          APP_WHL=$(ls /tmp/ss_pkg_check/dist/schemasense-*.whl | head -n 1)
+          CORE_WHL=$(ls /tmp/ss_pkg_check/dist/schemasense_core-*.whl | head -n 1)
+          /tmp/ss_pkg_check/venv/bin/pip install -c constraints.txt "${CORE_WHL}" "${APP_WHL}[platform]"
+          (
+            cd /tmp/ss_pkg_check/empty
+            /tmp/ss_pkg_check/venv/bin/schemasense-migrate upgrade head --db-url sqlite:////tmp/ss_pkg_check/empty/pkg_test.db
+            /tmp/ss_pkg_check/venv/bin/schemasense-migrate check --db-url sqlite:////tmp/ss_pkg_check/empty/pkg_test.db
+            /tmp/ss_pkg_check/venv/bin/python -c "import schemasense.tasks.celery_app as ca, schemasense.api.app as api; assert ca.app is not None and api.app is not None"
+            /tmp/ss_pkg_check/venv/bin/celery -A schemasense.tasks.celery_app report
+          )
+
+      - name: Build and boot Docker Compose services end-to-end
+        run: |
+          docker compose build schemasense-migration schemasense-api schemasense-worker
+          docker compose up -d schemasense-db schemasense-redis schemasense-migration schemasense-api schemasense-worker
+          trap 'docker compose logs schemasense-migration schemasense-api schemasense-worker; docker compose down -v' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/ready; then
+              echo "API readiness check succeeded."
+              break
+            fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8000/health/ready
+          docker compose exec -T schemasense-worker celery -A schemasense.tasks.celery_app inspect ping -t 10

@@ -2,6 +2,9 @@
 # SchemaSense — Local Development Sandbox Compose (NOT FOR PRODUCTION)
 # For hardened enterprise deployments, use docker-compose.enterprise.yml
 # with injected secrets and internal networks.
+# Note: Changing DB credentials on an existing `schemasense_platform_data`
+# volume requires updating the Postgres role password in place (ALTER ROLE)
+# or recreating the volume with `docker compose down -v`.
 # ==============================================================================
 services:
   # ----------------------------------------------------------------------------
@@ -60,7 +63,11 @@ services:
     command: ["python", "-m", "schemasense.db.migrate", "upgrade", "head"]
     environment:
       SCHEMASENSE_MODE: "advanced"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
+      SCHEMASENSE_PLATFORM_DB_HOST: "schemasense-db"
+      SCHEMASENSE_PLATFORM_DB_PORT: "5432"
+      SCHEMASENSE_PLATFORM_DB_USER: "${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}"
+      SCHEMASENSE_PLATFORM_DB_PASSWORD: "${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}"
+      SCHEMASENSE_PLATFORM_DB_NAME: "${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
     depends_on:
       schemasense-db:
         condition: service_healthy
@@ -83,10 +90,14 @@ services:
     environment:
       SCHEMASENSE_MODE: "advanced"
       SCHEMASENSE_STRICT_STARTUP: "true"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
-      REDIS_URL: "redis://schemasense-redis:6379/0"
-      CELERY_BROKER_URL: "redis://schemasense-redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://schemasense-redis:6379/0"
+      SCHEMASENSE_PLATFORM_DB_HOST: "schemasense-db"
+      SCHEMASENSE_PLATFORM_DB_PORT: "5432"
+      SCHEMASENSE_PLATFORM_DB_USER: "${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}"
+      SCHEMASENSE_PLATFORM_DB_PASSWORD: "${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}"
+      SCHEMASENSE_PLATFORM_DB_NAME: "${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
+      REDIS_HOST: "schemasense-redis"
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
       SCHEMASENSE_JWT_SECRET: "${SCHEMASENSE_JWT_SECRET:-local_dev_jwt_signing_key_32_chars_min}"
       SCHEMASENSE_CORS_ORIGINS: "${SCHEMASENSE_CORS_ORIGINS:-http://localhost:8501,http://127.0.0.1:8501}"
     depends_on:
@@ -118,10 +129,14 @@ services:
     command: ["celery", "-A", "schemasense.tasks.celery_app", "worker", "-l", "info", "-c", "4"]
     environment:
       SCHEMASENSE_MODE: "advanced"
-      SCHEMASENSE_PLATFORM_DB_URL: "postgresql+psycopg2://${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}:${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}@schemasense-db:5432/${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
-      REDIS_URL: "redis://schemasense-redis:6379/0"
-      CELERY_BROKER_URL: "redis://schemasense-redis:6379/0"
-      CELERY_RESULT_BACKEND: "redis://schemasense-redis:6379/0"
+      SCHEMASENSE_PLATFORM_DB_HOST: "schemasense-db"
+      SCHEMASENSE_PLATFORM_DB_PORT: "5432"
+      SCHEMASENSE_PLATFORM_DB_USER: "${SCHEMASENSE_DEV_DB_USER:-schemasense_dev}"
+      SCHEMASENSE_PLATFORM_DB_PASSWORD: "${SCHEMASENSE_DEV_DB_PASSWORD:-dev_only_local_pass}"
+      SCHEMASENSE_PLATFORM_DB_NAME: "${SCHEMASENSE_DEV_DB_NAME:-schemasense_platform}"
+      REDIS_HOST: "schemasense-redis"
+      REDIS_PORT: "6379"
+      REDIS_DB: "0"
     depends_on:
       schemasense-db:
         condition: service_healthy

@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 logger = logging.getLogger("schemasense.config")
 
@@ -115,10 +115,32 @@ class PlatformConfig:
         self.jwt_algorithm: str = jwt_algorithm
 
         # Advanced Mode Infrastructure (None in Simple Mode)
-        self.platform_db_url: str | None = platform_db_url or os.getenv(
-            "SCHEMASENSE_PLATFORM_DB_URL"
-        )
-        self.redis_url: str | None = redis_url or os.getenv("REDIS_URL")
+        resolved_db_url = platform_db_url or os.getenv("SCHEMASENSE_PLATFORM_DB_URL")
+        if not resolved_db_url:
+            db_host = os.getenv("SCHEMASENSE_PLATFORM_DB_HOST")
+            db_user = os.getenv("SCHEMASENSE_PLATFORM_DB_USER")
+            db_password = os.getenv("SCHEMASENSE_PLATFORM_DB_PASSWORD")
+            db_name = os.getenv("SCHEMASENSE_PLATFORM_DB_NAME", "schemasense_platform")
+            db_port = os.getenv("SCHEMASENSE_PLATFORM_DB_PORT", "5432")
+            if db_host and db_user is not None and db_password is not None:
+                resolved_db_url = (
+                    f"postgresql+psycopg2://{quote_plus(db_user)}:{quote_plus(db_password)}"
+                    f"@{db_host}:{db_port}/{quote_plus(db_name)}"
+                )
+        self.platform_db_url: str | None = resolved_db_url
+
+        resolved_redis_url = redis_url or os.getenv("REDIS_URL")
+        if not resolved_redis_url:
+            redis_host = os.getenv("REDIS_HOST")
+            redis_port = os.getenv("REDIS_PORT", "6379")
+            redis_db = os.getenv("REDIS_DB", "0")
+            redis_password = os.getenv("REDIS_PASSWORD")
+            if redis_host:
+                auth_part = f":{quote_plus(redis_password)}@" if redis_password else ""
+                resolved_redis_url = (
+                    f"redis://{auth_part}{redis_host}:{redis_port}/{redis_db}"
+                )
+        self.redis_url: str | None = resolved_redis_url
         self.celery_broker_url: str | None = (
             os.getenv("CELERY_BROKER_URL") or self.redis_url
         )

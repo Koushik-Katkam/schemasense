@@ -48,6 +48,51 @@ def _evaluate_native_core() -> ComponentHealth:
         )
 
 
+def _check_redis_endpoint(name: str, url: str) -> tuple[ComponentHealth, bool]:
+    redis_client = None
+    try:
+        import redis as redis_lib
+
+        redis_client = redis_lib.from_url(
+            url,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        if redis_client.ping():
+            return (
+                ComponentHealth(
+                    name=name,
+                    status="available",
+                    details="Broker endpoint responsive.",
+                ),
+                True,
+            )
+        return (
+            ComponentHealth(
+                name=name,
+                status="unavailable",
+                details="Broker PING returned falsy response.",
+            ),
+            False,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Redis/broker readiness check '%s' failed: %s", name, exc)
+        return (
+            ComponentHealth(
+                name=name,
+                status="unavailable",
+                details="Broker endpoint unreachable.",
+            ),
+            False,
+        )
+    finally:
+        if redis_client is not None and hasattr(redis_client, "close"):
+            try:
+                redis_client.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 @router.get(
     "/health/live",
     response_model=LivenessResponse,
@@ -116,11 +161,13 @@ async def startup_probe() -> JSONResponse:
     response_model=ReadinessResponse,
     summary="System Readiness Probe",
 )
-async def readiness_probe() -> JSONResponse:
+def readiness_probe() -> JSONResponse:
     """Bounded readiness probe evaluating platform subsystem availability and schema revision.
 
+    Declared synchronous (`def`) so FastAPI executes blocking DB and broker probes
+    in its worker thread pool without blocking the asyncio event loop (/health/live).
     In Advanced Mode, returns HTTP 503 ('not_ready') if configuration is invalid,
-    PostgreSQL is unreachable or unmigrated, or the Redis broker fails a live ping.
+    PostgreSQL is unreachable or unmigrated, or Redis/Celery brokers fail a live ping.
     """
     cfg = get_platform_config()
     components: dict[str, ComponentHealth] = {
@@ -164,10 +211,11 @@ async def readiness_probe() -> JSONResponse:
             from sqlalchemy import create_engine, text
             from sqlalchemy.exc import SQLAlchemyError
 
-            connect_args = (
+            is_sqlite = cfg.platform_db_url.startswith("sqlite")
+            connect_args: dict[str, object] = (
                 {"timeout": 2}
-                if cfg.platform_db_url.startswith("sqlite")
-                else {"connect_timeout": 2}
+                if is_sqlite
+                else {"connect_timeout": 2, "options": "-c statement_timeout=2000"}
             )
             engine = create_engine(
                 cfg.platform_db_url,
@@ -175,6 +223,8 @@ async def readiness_probe() -> JSONResponse:
                 connect_args=connect_args,
             )
             with engine.connect() as conn:
+                if conn.dialect.name == "postgresql":
+                    conn.execute(text("SET SESSION statement_timeout = 2000"))
                 conn.execute(text("SELECT 1"))
 
                 # Verify Alembic revision alignment when alembic is available
@@ -232,46 +282,21 @@ async def readiness_probe() -> JSONResponse:
         )
         is_ready = False
 
-    # 2. Bounded Live Redis Broker Ping
-    target_redis = cfg.redis_url or cfg.celery_broker_url
-    if target_redis:
-        redis_client = None
-        try:
-            import redis as redis_lib
-
-            redis_client = redis_lib.from_url(
-                target_redis,
-                socket_connect_timeout=2,
-                socket_timeout=2,
-            )
-            if redis_client.ping():
-                components["redis_broker"] = ComponentHealth(
-                    name="redis_broker",
-                    status="available",
-                    details="Redis broker responsive.",
-                )
-            else:
-                components["redis_broker"] = ComponentHealth(
-                    name="redis_broker",
-                    status="unavailable",
-                    details="Redis PING returned falsy response.",
-                )
-                is_ready = False
-        except Exception as exc:  # noqa: BLE001
-            logger.error("Redis readiness check failed: %s", exc)
-            components["redis_broker"] = ComponentHealth(
-                name="redis_broker",
-                status="unavailable",
-                details="Redis broker unreachable.",
-            )
+    # 2. Bounded Live Redis & Celery Broker Pings
+    if cfg.redis_url:
+        health, ok = _check_redis_endpoint("redis_broker", cfg.redis_url)
+        components["redis_broker"] = health
+        if not ok:
             is_ready = False
-        finally:
-            if redis_client is not None and hasattr(redis_client, "close"):
-                try:
-                    redis_client.close()
-                except Exception:  # noqa: BLE001
-                    pass
-    else:
+
+    if cfg.celery_broker_url and cfg.celery_broker_url != cfg.redis_url:
+        broker_health, broker_ok = _check_redis_endpoint(
+            "celery_broker", cfg.celery_broker_url
+        )
+        components["celery_broker"] = broker_health
+        if not broker_ok:
+            is_ready = False
+    elif not cfg.redis_url and not cfg.celery_broker_url:
         components["redis_broker"] = ComponentHealth(
             name="redis_broker",
             status="unavailable",
