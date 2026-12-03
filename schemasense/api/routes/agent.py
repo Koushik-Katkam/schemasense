@@ -15,7 +15,6 @@ from schemasense.agent import (
     resume_agent_run,
 )
 from schemasense.api.auth import get_current_identity
-from schemasense.api.events import get_event_store
 from schemasense.api.schemas import (
     AgentRunCreateRequest,
     AgentRunDetailResponse,
@@ -26,6 +25,7 @@ from schemasense.api.schemas import (
     ProfilingTaskResponse,
 )
 from schemasense.config import resolve_connection_reference
+from schemasense.events import get_event_store
 from schemasense.tasks import QueueUnavailableError, TaskDispatcher
 
 logger = logging.getLogger("schemasense.api.routes.agent")

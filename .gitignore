@@ -63,5 +63,6 @@ models/
 target/
 *.whl
 
-# Scratch scripts
+# Scratch scripts & local audit notes
 scratch/
+SchemaSense-3.0-Forensic-Audit.md

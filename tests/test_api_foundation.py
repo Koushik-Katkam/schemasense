@@ -243,3 +243,189 @@ def test_cross_tenant_connection_isolation_enforced() -> None:
     # Unauthorized cross-tenant access
     with pytest.raises(PermissionError, match="not authorized to access connection"):
         resolve_connection_reference("hr_vault", requesting_tenant_id="marketing")
+
+
+@pytest.mark.unit
+def test_advanced_readiness_fails_closed_when_unconfigured() -> None:
+    """F03 / OPS-01: Advanced Mode must return HTTP 503 not_ready when DB/Redis/secret are missing."""
+    adv_cfg = PlatformConfig(mode="advanced", platform_db_url=None, redis_url=None)
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    startup_resp = client.get("/health/startup")
+    assert startup_resp.status_code == 503
+    assert startup_resp.json()["status"] == "not_ready"
+
+    ready_resp = client.get("/health/ready")
+    assert ready_resp.status_code == 503
+    ready_data = ready_resp.json()
+    assert ready_data["status"] == "not_ready"
+    assert ready_data["components"]["platform_db"]["status"] == "unavailable"
+    assert ready_data["components"]["redis_broker"]["status"] == "unavailable"
+
+
+@pytest.mark.unit
+def test_advanced_readiness_verifies_migrated_db_and_redis(tmp_path) -> None:
+    """OPS-01: Advanced Mode readiness passes only with migrated DB + live Redis PING + valid config."""
+    from unittest.mock import MagicMock, patch
+
+    from schemasense.db.migrate import upgrade
+
+    db_file = tmp_path / "ready_test.db"
+    db_url = f"sqlite:///{db_file}"
+    upgrade(revision="head", db_url=db_url)
+
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://localhost:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    mock_redis = MagicMock()
+    mock_redis.ping.return_value = True
+    with patch("redis.from_url", return_value=mock_redis):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ready"
+    assert data["components"]["platform_db"]["status"] == "available"
+    assert data["components"]["redis_broker"]["status"] == "available"
+
+
+@pytest.mark.unit
+def test_advanced_readiness_fails_on_unmigrated_db(tmp_path) -> None:
+    """OPS-01: Advanced Mode readiness returns 503 when DB exists but lacks Alembic migrations."""
+    from unittest.mock import MagicMock, patch
+
+    db_file = tmp_path / "unmigrated.db"
+    db_file.touch()
+    db_url = f"sqlite:///{db_file}"
+
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://localhost:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    mock_redis = MagicMock()
+    mock_redis.ping.return_value = True
+    with patch("redis.from_url", return_value=mock_redis):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 503
+    data = resp.json()
+    assert data["status"] == "not_ready"
+    assert data["components"]["platform_db"]["status"] == "unavailable"
+
+
+@pytest.mark.unit
+def test_strict_startup_rejects_insecure_default_secret() -> None:
+    """SEC-04: Strict Advanced Mode startup must reject missing DB/Redis or insecure dev JWT secrets."""
+    cfg = PlatformConfig(mode="advanced", strict_startup=True)
+    with pytest.raises(RuntimeError, match="Advanced Mode startup validation failed"):
+        cfg.enforce_startup_invariants()
+
+
+@pytest.mark.unit
+def test_component_credential_url_encoding_and_alembic_percent_escape(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Component DB/Redis env vars preserve spaces/specials and keep DB name unencoded."""
+    from sqlalchemy.engine import make_url
+
+    from schemasense.db.migrate import get_alembic_config
+
+    monkeypatch.delenv("SCHEMASENSE_PLATFORM_DB_URL", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_HOST", "db.internal")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_USER", "svc@user")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_PASSWORD", "two words#100%!")
+    monkeypatch.setenv("SCHEMASENSE_PLATFORM_DB_NAME", "tenant@west")
+    monkeypatch.setenv("REDIS_HOST", "redis.internal")
+    monkeypatch.setenv("REDIS_PASSWORD", "two words#pw%9")
+
+    cfg = PlatformConfig(mode="advanced")
+    assert cfg.platform_db_url is not None
+    parsed_db = make_url(cfg.platform_db_url)
+    assert parsed_db.username == "svc@user"
+    assert parsed_db.password == "two words#100%!"
+    assert parsed_db.database == "tenant@west"
+
+    assert cfg.redis_url == "redis://:two%20words%23pw%259@redis.internal:6379/0"
+
+    alembic_cfg = get_alembic_config(db_url=cfg.platform_db_url)
+    assert alembic_cfg.get_main_option("sqlalchemy.url") == cfg.platform_db_url
+
+
+@pytest.mark.unit
+def test_advanced_readiness_checks_distinct_celery_broker(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Readiness checks distinct Redis and non-Redis (AMQP) CELERY_BROKER_URL endpoints."""
+    from unittest.mock import MagicMock, patch
+
+    from schemasense.db.migrate import upgrade
+
+    db_file = tmp_path / "broker_ready.db"
+    db_url = f"sqlite:///{db_file}"
+    upgrade(revision="head", db_url=db_url)
+
+    monkeypatch.setenv("CELERY_BROKER_URL", "redis://unreachable-broker:6379/1")
+    adv_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://healthy-redis:6379/0",
+    )
+    set_platform_config(adv_cfg)
+    app = create_app(adv_cfg)
+    client = TestClient(app)
+
+    def _fake_from_url(url: str, **kwargs: Any):
+        client_mock = MagicMock()
+        if "unreachable-broker" in url:
+            client_mock.ping.side_effect = ConnectionError("broker down")
+        else:
+            client_mock.ping.return_value = True
+        return client_mock
+
+    with patch("redis.from_url", side_effect=_fake_from_url):
+        resp = client.get("/health/ready")
+
+    assert resp.status_code == 503
+    data = resp.json()
+    assert data["status"] == "not_ready"
+    assert data["components"]["redis_broker"]["status"] == "available"
+    assert data["components"]["celery_broker"]["status"] == "unavailable"
+
+    # Non-Redis AMQP broker should be probed via kombu.Connection, not redis.from_url
+    monkeypatch.setenv("CELERY_BROKER_URL", "amqp://guest:guest@rabbitmq:5672//")
+    amqp_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="a-very-strong-enterprise-jwt-secret-key-32",
+        platform_db_url=db_url,
+        redis_url="redis://healthy-redis:6379/0",
+    )
+    set_platform_config(amqp_cfg)
+    amqp_client = TestClient(create_app(amqp_cfg))
+    kombu_conn = MagicMock()
+    with (
+        patch("redis.from_url", side_effect=_fake_from_url),
+        patch("kombu.Connection", return_value=kombu_conn) as mock_kombu_cls,
+    ):
+        amqp_resp = amqp_client.get("/health/ready")
+
+    assert amqp_resp.status_code == 200
+    assert amqp_resp.json()["components"]["celery_broker"]["status"] == "available"
+    mock_kombu_cls.assert_called_once()
+    kombu_conn.ensure_connection.assert_called_once_with(max_retries=1)

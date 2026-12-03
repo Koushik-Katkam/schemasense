@@ -40,6 +40,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 async def platform_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Lifespan event handler for application bootstrap and graceful teardown."""
     cfg = get_platform_config()
+    if cfg.strict_startup:
+        cfg.enforce_startup_invariants()
+    elif cfg.is_advanced_mode:
+        errors = cfg.validate_advanced_settings()
+        if errors:
+            logger.warning(
+                "API started in Advanced Mode with incomplete configuration: %s",
+                "; ".join(errors),
+            )
     logger.info(
         "Starting SchemaSense 2.0 API Gateway [Mode: %s]",
         cfg.mode.upper(),

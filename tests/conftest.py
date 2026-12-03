@@ -68,3 +68,13 @@ def sqlite_engine():
 def default_local_eval_env(monkeypatch):
     """Enables local evaluation by default for test execution unless explicitly overridden."""
     monkeypatch.setenv("SCHEMASENSE_ENABLE_LOCAL_EVALUATION", "true")
+
+
+@pytest.fixture(autouse=True)
+def reset_platform_config_singleton():
+    """Resets global PlatformConfig singleton before and after every test for isolation."""
+    from schemasense.config import set_platform_config
+
+    set_platform_config(None)
+    yield
+    set_platform_config(None)

@@ -18,6 +18,7 @@ from typing import Any, Callable
 from schemasense.telemetry import redact_sensitive_string
 
 # Attempt native OpenTelemetry import if available
+otel_trace: Any
 try:
     from opentelemetry import trace as otel_trace
 
@@ -108,7 +109,7 @@ class SpanContextManager:
         self.raw_attributes = attributes or {}
         self.span: Span | None = None
         self._token: contextvars.Token | None = None
-        self._otel_cm = None
+        self._otel_cm: Any = None
 
     def __enter__(self) -> Span:
         if _HAS_OTEL and otel_trace is not None:

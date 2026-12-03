@@ -2,7 +2,7 @@
 # ==============================================================================
 # Stage 1: Build Native Rust Core (schemasense-core PyO3 ABI3 Wheel)
 # ==============================================================================
-FROM rust:1.80-slim-bullseye AS rust-builder
+FROM rust:1-slim-bookworm AS rust-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -13,26 +13,39 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip3 install --no-cache-dir "maturin>=1.5,<2.0"
+RUN python3 -m venv /opt/maturin && \
+    /opt/maturin/bin/pip install --no-cache-dir "maturin>=1.5,<2.0"
 
 COPY Cargo.toml Cargo.lock* ./
 COPY crates ./crates
 
-RUN maturin build --release --manifest-path crates/schemasense_core/Cargo.toml --out dist
+RUN /opt/maturin/bin/maturin build --release --manifest-path crates/schemasense_core/Cargo.toml --interpreter /opt/maturin/bin/python3 --out dist
 
 # ==============================================================================
-# Stage 2: Production Hardened Multi-Role Runtime Container
+# Stage 2: Build Root Python Wheel (schemasense + packaged migrations)
+# ==============================================================================
+FROM python:3.12-slim-bookworm AS python-builder
+WORKDIR /build
+
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+
+COPY pyproject.toml README.md ./
+COPY schemasense ./schemasense
+
+RUN pip wheel --no-cache-dir --no-deps --wheel-dir /build/dist .
+
+# ==============================================================================
+# Stage 3: Production Hardened Multi-Role Runtime Container
 # ==============================================================================
 FROM python:3.12-slim-bookworm AS runtime
 
 LABEL maintainer="Katkam Koushik <koushikkatkam@gmail.com>" \
-      org.opencontainers.image.title="SchemaSense 2.0" \
+      org.opencontainers.image.title="SchemaSense 3.0" \
       org.opencontainers.image.description="AI-native database intelligence and schema governance platform" \
       org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH="/app" \
     PATH="/home/schemasense/.local/bin:${PATH}" \
     SCHEMASENSE_MODE="advanced"
 
@@ -48,18 +61,21 @@ RUN groupadd -g 10001 schemasense && \
 
 WORKDIR /app
 
-# Copy dependency constraints and wheel artifacts from builder stage
-COPY requirements.txt requirements-dev.txt constraints.txt pyproject.toml ./
-COPY --from=rust-builder /build/dist/*.whl /tmp/wheels/
+# Copy constraints and built wheels from builder stages
+COPY requirements.txt constraints.txt ./
+COPY --from=rust-builder /build/dist/*.whl /tmp/rust-wheels/
+COPY --from=python-builder /build/dist/*.whl /tmp/app-wheels/
 
-# Install dependencies locked against constraints.txt
+# Install locked runtime + platform dependencies and prebuilt wheels cleanly
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -c constraints.txt /tmp/wheels/*.whl && \
-    pip install --no-cache-dir -c constraints.txt -e ".[platform]" && \
-    rm -rf /tmp/wheels
+    pip install --no-cache-dir -c constraints.txt -r requirements.txt && \
+    pip install --no-cache-dir -c constraints.txt /tmp/rust-wheels/*.whl && \
+    APP_WHL=$(ls /tmp/app-wheels/schemasense-*.whl | head -n 1) && \
+    pip install --no-cache-dir -c constraints.txt "${APP_WHL}[platform]" && \
+    rm -rf /tmp/rust-wheels /tmp/app-wheels
 
-# Copy application source code and configurations
-COPY --chown=schemasense:schemasense . .
+# Copy only required runtime entrypoint scripts/configurations
+COPY --chown=schemasense:schemasense app.py alembic.ini ./
 
 # Switch to unprivileged runtime user
 USER schemasense

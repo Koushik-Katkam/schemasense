@@ -18,8 +18,10 @@ logger = logging.getLogger("schemasense.api.ratelimit")
 EXEMPT_PATHS = {
     "/health/live",
     "/health/ready",
+    "/health/startup",
     "/api/v1/health/live",
     "/api/v1/health/ready",
+    "/api/v1/health/startup",
     "/metrics",
     "/api/v1/metrics",
     "/docs",

@@ -16,7 +16,6 @@ from schemasense.ai_agent import (
     extract_sql_from_text,
     get_session_agent,
     load_api_keys,
-    verify_schema_fidelity,
 )
 from schemasense.connection import (
     AccountPrivilegeReport,
@@ -948,9 +947,9 @@ st.session_state.auth_method = auth_mech
 # SIDEBAR: CONNECTION GATEWAY & SETTINGS
 # ──────────────────────────────────────────────
 with st.sidebar:
-    from schemasense.config import get_platform_config
+    from schemasense.config import PlatformConfig
 
-    _plt_cfg = get_platform_config()
+    _plt_cfg = PlatformConfig()
     _mode_label = (
         "Advanced Platform (API + Celery)"
         if _plt_cfg.is_advanced_mode
@@ -1567,59 +1566,78 @@ with st.sidebar:
         "<div style=\"font-family:'JetBrains Mono',monospace; font-size:0.68rem; font-weight:700; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.1rem;\">Database Connection</div>",
         unsafe_allow_html=True,
     )
-    db_engine_choice = st.selectbox(
-        "Database Engine",
-        ["PostgreSQL", "MySQL", "SQLite"],
-        label_visibility="collapsed",
-    )
+    if _plt_cfg.is_advanced_mode:
+        gateway_url = html.escape(
+            os.getenv("SCHEMASENSE_GATEWAY_URL", "http://localhost:8000")
+        )
+        st.info(
+            f"Advanced Mode active: direct database connections from this console are disabled. "
+            f"Use authenticated API workflows via {gateway_url}."
+        )
+        connect_btn = False
+    else:
+        db_engine_choice = st.selectbox(
+            "Database Engine",
+            ["PostgreSQL", "MySQL", "SQLite"],
+            label_visibility="collapsed",
+        )
 
-    with st.form("db_connect_form"):
-        if db_engine_choice == "SQLite":
-            db_sqlite_file = st.text_input(
-                "SQLite Database File Path",
-                value="schemasense_sample.db",
-                help="Path to local .db or .sqlite file, or leave blank/:memory: for in-memory.",
-            )
-            # Retain dummy values for variable binding
-            db_host, db_port, db_name, db_user, db_pass = "", "", db_sqlite_file, "", ""
-            enforce_least_priv = False
-            active_ssl_mode = "disable"
-        else:
-            db_host = st.text_input(
-                "Host URL / IP", placeholder="e.g. 127.0.0.1 or mydb.rds.amazonaws.com"
-            )
-            db_port = st.text_input(
-                "Port", value="5432" if db_engine_choice == "PostgreSQL" else "3306"
-            )
-            db_name = st.text_input("Database Name", placeholder="database_name")
-            db_user = st.text_input("Username", placeholder="username")
-            db_pass = st.text_input("Password", type="password")
-            db_ssl_choice = st.selectbox(
-                "Cloud SSL / TLS Mode",
-                [
-                    "Default (prefer)",
-                    "Require SSL (Cloud DB: AWS RDS / Azure / Supabase)",
-                    "Verify CA (verify-ca)",
-                    "Disable SSL (disable)",
-                ],
-                help="Select 'Require SSL' for cloud-managed databases on AWS RDS, Azure Database, Google Cloud SQL, or Supabase.",
-            )
-            ssl_map = {
-                "Default (prefer)": "prefer",
-                "Require SSL (Cloud DB: AWS RDS / Azure / Supabase)": "require",
-                "Verify CA (verify-ca)": "verify-ca",
-                "Disable SSL (disable)": "disable",
-            }
-            active_ssl_mode = ssl_map.get(db_ssl_choice, "prefer")
-            enforce_least_priv = st.checkbox(
-                "Enforce Least-Privilege Role",
-                value=False,
-                help="Enforces that connecting credentials belong to a read-only role. Rejects superusers or administrative accounts.",
+        with st.form("db_connect_form"):
+            if db_engine_choice == "SQLite":
+                db_sqlite_file = st.text_input(
+                    "SQLite Database File Path",
+                    value="schemasense_sample.db",
+                    help="Path to local .db or .sqlite file, or leave blank/:memory: for in-memory.",
+                )
+                # Retain dummy values for variable binding
+                db_host, db_port, db_name, db_user, db_pass = (
+                    "",
+                    "",
+                    db_sqlite_file,
+                    "",
+                    "",
+                )
+                enforce_least_priv = False
+                active_ssl_mode = "disable"
+            else:
+                db_host = st.text_input(
+                    "Host URL / IP",
+                    placeholder="e.g. 127.0.0.1 or mydb.rds.amazonaws.com",
+                )
+                db_port = st.text_input(
+                    "Port", value="5432" if db_engine_choice == "PostgreSQL" else "3306"
+                )
+                db_name = st.text_input("Database Name", placeholder="database_name")
+                db_user = st.text_input("Username", placeholder="username")
+                db_pass = st.text_input("Password", type="password")
+                db_ssl_choice = st.selectbox(
+                    "Cloud SSL / TLS Mode",
+                    [
+                        "Default (prefer)",
+                        "Require SSL (Cloud DB: AWS RDS / Azure / Supabase)",
+                        "Verify CA (verify-ca)",
+                        "Disable SSL (disable)",
+                    ],
+                    help="Select 'Require SSL' for cloud-managed databases on AWS RDS, Azure Database, Google Cloud SQL, or Supabase.",
+                )
+                ssl_map = {
+                    "Default (prefer)": "prefer",
+                    "Require SSL (Cloud DB: AWS RDS / Azure / Supabase)": "require",
+                    "Verify CA (verify-ca)": "verify-ca",
+                    "Disable SSL (disable)": "disable",
+                }
+                active_ssl_mode = ssl_map.get(db_ssl_choice, "prefer")
+                enforce_least_priv = st.checkbox(
+                    "Enforce Least-Privilege Role",
+                    value=False,
+                    help="Enforces that connecting credentials belong to a read-only role. Rejects superusers or administrative accounts.",
+                )
+
+            connect_btn = st.form_submit_button(
+                "Secure Connect", use_container_width=True
             )
 
-        connect_btn = st.form_submit_button("Secure Connect", use_container_width=True)
-
-    if connect_btn:
+    if connect_btn and not _plt_cfg.is_advanced_mode:
         if db_engine_choice != "SQLite" and not all(
             [db_host, db_port, db_name, db_user, db_pass]
         ):
@@ -2002,19 +2020,18 @@ with tab_chat:
                             from schemasense.sql_guard import SQLGuard
 
                             try:
-                                ast_tables = SQLGuard(
-                                    allowed_tables=allowed_tables
-                                )._extract_all_table_references(sql)
-                                hallucinations = verify_schema_fidelity(
-                                    list(ast_tables), allowed_tables
+                                val_res = SQLGuard.validate(
+                                    sql,
+                                    dialect=st.session_state.db_type or "postgres",
+                                    allowed_tables=allowed_tables,
                                 )
-                                if hallucinations:
-                                    st.warning(
-                                        f"Schema Grounding Alert: Query references tables not present in active schema: {', '.join(hallucinations)}."
+                                if val_res.is_valid:
+                                    st.info(
+                                        "SQL draft validated against active schema and loaded into the SQL Guard Sandbox."
                                     )
                                 else:
-                                    st.info(
-                                        "SQL query verified against active schema and loaded into the SQL Guard Sandbox."
+                                    st.warning(
+                                        f"Draft SQL Validation Alert: {val_res.error_message}"
                                     )
                             except Exception:  # noqa: BLE001
                                 st.info(
