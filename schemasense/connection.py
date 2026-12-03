@@ -112,12 +112,21 @@ def inspect_account_privileges(
 
     with engine.connect() as conn:
         if clean_type.lower() in ("postgresql", "postgres"):
+            pg_identity_verified = False
             try:
                 current_user = (
                     conn.execute(text("SELECT CURRENT_USER")).scalar() or "unknown"
                 )
+                pg_identity_verified = str(current_user).strip().lower() not in (
+                    "",
+                    "unknown",
+                )
             except (SQLAlchemyError, DBAPIError):
                 pass
+            if not pg_identity_verified:
+                reasons.append(
+                    "Unable to verify PostgreSQL CURRENT_USER identity (fail-closed)"
+                )
 
             # 1. Check PostgreSQL runtime setting
             try:
@@ -131,14 +140,16 @@ def inspect_account_privileges(
                     reasons.append(
                         "PostgreSQL superuser status is active (current_setting('is_superuser') = 'on')"
                     )
-            except (SQLAlchemyError, DBAPIError):
-                pass
+            except (SQLAlchemyError, DBAPIError) as exc:
+                reasons.append(
+                    f"Unable to inspect PostgreSQL is_superuser setting ({exc})"
+                )
 
             # 2. Check pg_roles attributes
             try:
                 role_row = conn.execute(
                     text(
-                        "SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = CURRENT_USER"
+                        "SELECT rolsuper, rolcreaterole, rolcreatedb, rolbypassrls FROM pg_roles WHERE rolname = CURRENT_USER"
                     )
                 ).fetchone()
                 if role_row:
@@ -152,8 +163,12 @@ def inspect_account_privileges(
                         reasons.append(
                             "Database creation permission (rolcreatedb = true)"
                         )
-            except (SQLAlchemyError, DBAPIError):
-                pass
+                    if len(role_row) > 3 and role_row[3]:
+                        reasons.append("RLS bypass permission (rolbypassrls = true)")
+                else:
+                    reasons.append("Unable to locate CURRENT_USER in pg_roles")
+            except (SQLAlchemyError, DBAPIError) as exc:
+                reasons.append(f"Unable to inspect pg_roles privileges ({exc})")
 
             # 3. Check database-level CREATE privilege
             try:
@@ -166,8 +181,29 @@ def inspect_account_privileges(
                     reasons.append(
                         "Database modification permission (CREATE on current database)"
                     )
-            except (SQLAlchemyError, DBAPIError):
-                pass
+            except (SQLAlchemyError, DBAPIError) as exc:
+                reasons.append(
+                    f"Unable to verify database-level CREATE privilege ({exc})"
+                )
+
+            # 4. Check table-level write privileges on non-system schemas
+            try:
+                write_grant_count = conn.execute(
+                    text(
+                        "SELECT COUNT(*) FROM information_schema.role_table_grants "
+                        "WHERE grantee IN (CURRENT_USER, 'PUBLIC') "
+                        "AND table_schema NOT IN ('pg_catalog', 'information_schema') "
+                        "AND privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')"
+                    )
+                ).scalar()
+                if write_grant_count and int(write_grant_count) > 0:
+                    reasons.append(
+                        "Table-level write privileges detected (INSERT/UPDATE/DELETE/TRUNCATE)"
+                    )
+            except (SQLAlchemyError, DBAPIError) as exc:
+                reasons.append(
+                    f"Unable to inspect PostgreSQL table write grants ({exc})"
+                )
 
             return AccountPrivilegeReport(
                 is_privileged=len(reasons) > 0,
@@ -177,19 +213,30 @@ def inspect_account_privileges(
             )
 
         elif clean_type.lower() == "mysql":
+            mysql_identity_verified = False
             try:
                 current_user = (
                     conn.execute(text("SELECT CURRENT_USER()")).scalar() or "unknown"
                 )
+                mysql_identity_verified = str(current_user).strip().lower() not in (
+                    "",
+                    "unknown",
+                )
             except (SQLAlchemyError, DBAPIError):
                 pass
+            if not mysql_identity_verified:
+                reasons.append(
+                    "Unable to verify MySQL CURRENT_USER() identity (fail-closed)"
+                )
 
             try:
                 grants = [
                     row[0] for row in conn.execute(text("SHOW GRANTS")).fetchall()
                 ]
+                if not grants:
+                    reasons.append("MySQL SHOW GRANTS returned no rows (fail-closed)")
                 for grant in grants:
-                    g_upper = grant.upper()
+                    g_upper = str(grant).upper()
                     if (
                         "ALL PRIVILEGES ON *.*" in g_upper
                         or "ALL PRIVILEGES ON `*`.*" in g_upper
@@ -207,15 +254,22 @@ def inspect_account_privileges(
                         reasons.append("Server SHUTDOWN privilege")
                     if "WITH GRANT OPTION" in g_upper:
                         reasons.append("Privilege delegation (WITH GRANT OPTION)")
-                    if (
-                        "INSERT" in g_upper
-                        or "UPDATE" in g_upper
-                        or "DELETE" in g_upper
-                        or "DROP" in g_upper
-                    ) and "ON *.*" in g_upper:
-                        reasons.append("Global write privileges on all databases (*.*)")
+                    if any(
+                        kw in g_upper
+                        for kw in (
+                            "INSERT",
+                            "UPDATE",
+                            "DELETE",
+                            "CREATE",
+                            "ALTER",
+                            "DROP",
+                            "TRIGGER",
+                        )
+                    ):
+                        reasons.append("Write/DDL privileges detected in MySQL grants")
             except (SQLAlchemyError, DBAPIError) as e:
                 logger.warning(f"Failed to inspect MySQL grants: {e}")
+                reasons.append(f"Unable to inspect MySQL grants ({e})")
 
             return AccountPrivilegeReport(
                 is_privileged=len(reasons) > 0,
@@ -410,6 +464,88 @@ def validate_database_host(
                         f"SSRF Protection: Connection to private IP '{ip}' is blocked by policy. "
                         "Add CIDR to SCHEMASENSE_ALLOWED_DB_CIDRS or set SCHEMASENSE_ALLOW_PRIVATE_IPS=true."
                     )
+
+    return clean_host, verified_ips
+
+
+def _matches_host_pattern(host: str, pattern: str) -> bool:
+    clean_host = host.strip().lower()
+    clean_pat = pattern.strip().lower()
+    if not clean_pat:
+        return False
+    if clean_pat.startswith("*."):
+        suffix = clean_pat[1:]  # ".example.com"
+        return clean_host.endswith(suffix) and clean_host != clean_pat[2:]
+    return clean_host == clean_pat
+
+
+def validate_connection_egress(
+    dialect: str,
+    host: str = "",
+    port: int = 0,
+    ssl_mode: str = "prefer",
+    *,
+    allowed_dialects: list[str] | None = None,
+    allowed_hosts: list[str] | None = None,
+    require_tls_remote: bool = False,
+    resolve_dns: bool = True,
+) -> tuple[str, list[str]]:
+    """Enforces dialect, TLS, host allowlist, and anti-SSRF egress checks."""
+    norm_dialect = dialect.strip().lower()
+    dialect_aliases = {
+        "postgres": "postgresql",
+        "postgresql+psycopg2": "postgresql",
+        "mysql+pymysql": "mysql",
+    }
+    norm_dialect = dialect_aliases.get(norm_dialect, norm_dialect)
+
+    permitted_dialects = [
+        dialect_aliases.get(d.strip().lower(), d.strip().lower())
+        for d in (allowed_dialects or ["postgresql", "mysql", "sqlite"])
+    ]
+    if norm_dialect not in permitted_dialects:
+        raise ConnectionConfigError(
+            f"Dialect '{dialect}' is disabled by platform egress policy."
+        )
+
+    is_prod = os.getenv("SCHEMASENSE_ENV", "").lower() in (
+        "production",
+        "prod",
+    ) or os.getenv("ENVIRONMENT", "").lower() in ("production", "prod")
+    local_allowed = os.getenv("SCHEMASENSE_ALLOW_LOCAL_DB", "").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    if norm_dialect == "sqlite":
+        if is_prod and not local_allowed:
+            raise ConnectionConfigError(
+                "SQLite file connections are disabled in production unless SCHEMASENSE_ALLOW_LOCAL_DB=true."
+            )
+        return "local", []
+
+    clean_host, verified_ips = validate_database_host(
+        host,
+        port=port,
+        resolve_dns=resolve_dns,
+    )
+
+    if allowed_hosts:
+        if not any(_matches_host_pattern(clean_host, pat) for pat in allowed_hosts):
+            raise SSRFProtectionError(
+                f"Egress Policy: Host '{clean_host}' is not in SCHEMASENSE_ALLOWED_DB_HOSTS."
+            )
+
+    is_loopback = clean_host in ("localhost", "::1") or any(
+        any(ipaddress.ip_address(ip) in net for net in LOOPBACK_NETWORKS)
+        for ip in verified_ips
+    )
+    clean_ssl = (ssl_mode or "").strip().lower()
+    if require_tls_remote and not is_loopback:
+        if clean_ssl in ("", "disable", "none", "off"):
+            raise ConnectionConfigError(
+                f"TLS is required for remote {norm_dialect} connections (ssl_mode='{ssl_mode}' rejected)."
+            )
 
     return clean_host, verified_ips
 

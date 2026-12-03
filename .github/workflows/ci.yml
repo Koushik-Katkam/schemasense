@@ -275,9 +275,9 @@ jobs:
 
       - name: Build and boot Docker Compose services end-to-end
         run: |
+          trap 'docker compose logs schemasense-migration schemasense-api schemasense-worker; docker compose down -v' EXIT
           docker compose build schemasense-migration schemasense-api schemasense-worker
           docker compose up -d schemasense-db schemasense-redis schemasense-migration schemasense-api schemasense-worker
-          trap 'docker compose logs schemasense-migration schemasense-api schemasense-worker; docker compose down -v' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health/ready; then
               echo "API readiness check succeeded."

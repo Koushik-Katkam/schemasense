@@ -83,6 +83,11 @@ class ApiKey(Base, TenantScopedMixin, TimestampMixin):
     )
     key_prefix: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
     hashed_secret: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str] = mapped_column(
+        String(128), default="service-key", nullable=False
+    )
+    scopes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    last_used_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     expires_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
@@ -113,6 +118,21 @@ class ConnectionReference(Base, TenantScopedMixin, TimestampMixin):
     )  # "postgres", "mysql", "sqlite"
     encrypted_uri: Mapped[str] = mapped_column(Text, nullable=False)
     vault_pointer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    database_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ssl_mode: Mapped[str] = mapped_column(String(32), default="prefer", nullable=False)
+    tls_ca_cert_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    allowed_tables: Mapped[list[str]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    is_read_only_verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    verified_db_user: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_verified_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    key_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     tenant: Mapped[Tenant] = relationship("Tenant", back_populates="connections")
     agent_runs: Mapped[list[AgentRunRecord]] = relationship(

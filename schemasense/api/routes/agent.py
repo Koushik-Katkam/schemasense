@@ -15,6 +15,10 @@ from schemasense.agent import (
     resume_agent_run,
 )
 from schemasense.api.auth import get_current_identity
+from schemasense.api.policy import (
+    enforce_resource_access,
+    has_action_permission,
+)
 from schemasense.api.schemas import (
     AgentRunCreateRequest,
     AgentRunDetailResponse,
@@ -52,7 +56,12 @@ async def create_agent_run(
     Client-provided identity fields are completely ignored; user_id, tenant_id,
     and roles are derived strictly from the cryptographic auth context.
     """
-    # 1. Enforce tenant-scoped connection authorization
+    # 1. Enforce role + tenant-scoped connection authorization (default-deny)
+    enforce_resource_access(
+        identity,
+        action="runs:create",
+        resource_tenant_id=identity.tenant_id,
+    )
     try:
         resolve_connection_reference(
             request.connection_id,
@@ -120,12 +129,12 @@ async def get_agent_run(
             detail=f"Agent run '{run_id}' not found.",
         )
 
-    # Cross-tenant isolation verification
-    if state.tenant_id != identity.tenant_id and not identity.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access forbidden: Run belongs to a different tenant context.",
-        )
+    # Cross-tenant isolation + role verification (strict tenant boundary)
+    enforce_resource_access(
+        identity,
+        action="runs:read",
+        resource_tenant_id=state.tenant_id,
+    )
 
     now = _utc_now_iso()
     return AgentRunDetailResponse(
@@ -163,8 +172,8 @@ async def submit_approval_decision(
     identity: AuthenticatedIdentity = Depends(get_current_identity),
 ) -> AgentRunDetailResponse:
     """Processes a human approval decision (APPROVE, REJECT, CANCEL, EXPIRE) on a gated run."""
-    # Enforce role-based permission: only admin and analyst can decide
-    if not identity.is_admin and "analyst" not in identity.roles:
+    # Enforce role-based permission: only analysts or admins can decide
+    if not has_action_permission(identity, "runs:approve"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden: Only analysts or admins are authorized to grant or reject execution approvals.",
@@ -177,12 +186,12 @@ async def submit_approval_decision(
             detail=f"Agent run '{run_id}' not found.",
         )
 
-    # Cross-tenant isolation
-    if state.tenant_id != identity.tenant_id and not identity.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access forbidden: Run belongs to a different tenant context.",
-        )
+    # Strict cross-tenant isolation
+    enforce_resource_access(
+        identity,
+        action="runs:approve",
+        resource_tenant_id=state.tenant_id,
+    )
 
     action_enum = ApprovalAction(request.action)
     resumed_state = resume_agent_run(
@@ -271,6 +280,51 @@ async def stream_agent_events(
 
     event_store = get_event_store()
 
+    # Resolve owning tenant for strict authorization before opening SSE stream
+    run_tenant_id: str | None = None
+    state = get_agent_run_state(run_id)
+    if state is not None:
+        run_tenant_id = state.tenant_id
+    else:
+        existing_events = event_store.get_events(run_id)
+        for ev in existing_events:
+            ev_tenant = ev.data.get("tenant_id") if isinstance(ev.data, dict) else None
+            if ev_tenant:
+                run_tenant_id = str(ev_tenant)
+                break
+        if run_tenant_id is None:
+            from schemasense.config import get_platform_config
+
+            if get_platform_config().platform_db_url:
+                try:
+                    from schemasense.db.models import AgentRunRecord
+                    from schemasense.db.session import get_session_factory
+
+                    with get_session_factory()() as session:
+                        rec = session.get(AgentRunRecord, run_id)
+                        if rec is not None:
+                            run_tenant_id = rec.tenant_id
+                except Exception:  # noqa: BLE001
+                    pass
+
+        if run_tenant_id is None and not existing_events:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Agent run '{run_id}' not found.",
+            )
+
+    if not run_tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Run tenant ownership could not be verified.",
+        )
+
+    enforce_resource_access(
+        identity,
+        action="runs:stream",
+        resource_tenant_id=run_tenant_id,
+    )
+
     return StreamingResponse(
         event_store.subscribe(run_id=run_id, since_id=since_id),
         media_type="text/event-stream",
@@ -293,7 +347,12 @@ async def create_profiling_task(
     identity: AuthenticatedIdentity = Depends(get_current_identity),
 ) -> ProfilingTaskResponse:
     """Dispatches background schema profiling and quality inspection."""
-    # Enforce tenant-scoped connection authorization
+    # Enforce role + tenant-scoped connection authorization
+    enforce_resource_access(
+        identity,
+        action="profiling:create",
+        resource_tenant_id=identity.tenant_id,
+    )
     try:
         resolve_connection_reference(
             request.connection_id,

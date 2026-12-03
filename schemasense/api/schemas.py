@@ -184,3 +184,83 @@ class ErrorResponse(BaseModel):
     timestamp: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
+
+
+# ─────────────────────────────────────────────────────────────
+# CONNECTOR ENROLLMENT & SERVICE API KEY SCHEMAS (B03)
+# ─────────────────────────────────────────────────────────────
+
+
+class ConnectionEnrollRequest(BaseModel):
+    """Payload to enroll a verified read-only database connection reference."""
+
+    connection_id: str | None = Field(default=None, max_length=64)
+    name: str = Field(min_length=1, max_length=128)
+    dialect: Literal["postgresql", "postgres", "mysql", "sqlite"]
+    host: str = Field(default="", max_length=255)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database_name: str = Field(default="", max_length=128)
+    username: str = Field(default="", max_length=128)
+    password: str = Field(default="", max_length=512)
+    ssl_mode: str = Field(default="prefer", max_length=32)
+    tls_ca_cert_ref: str | None = Field(default=None, max_length=255)
+    vault_pointer: str | None = Field(default=None, max_length=255)
+    allowed_tables: list[str] = Field(default_factory=list)
+    verify_live: bool = True
+
+
+class ConnectionRotateRequest(BaseModel):
+    """Payload to rotate encrypted credentials or vault pointer for a connection."""
+
+    new_password: str | None = Field(default=None, max_length=512)
+    new_vault_pointer: str | None = Field(default=None, max_length=255)
+    verify_live: bool = True
+
+
+class ConnectionSummaryResponse(BaseModel):
+    """Non-secret metadata summary for an enrolled ConnectionReference."""
+
+    connection_id: str
+    tenant_id: str
+    name: str
+    dialect: str
+    host: str | None = None
+    port: int | None = None
+    database_name: str | None = None
+    ssl_mode: str = "prefer"
+    vault_backed: bool = False
+    allowed_tables: list[str] = Field(default_factory=list)
+    is_read_only_verified: bool = False
+    verified_db_user: str | None = None
+    last_verified_at: str | None = None
+    key_version: int = 1
+    is_active: bool = True
+
+
+class ApiKeyCreateRequest(BaseModel):
+    """Payload to issue a scoped service API key for a user within the caller's tenant."""
+
+    user_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="service-key", min_length=1, max_length=128)
+    scopes: list[str] = Field(default_factory=list)
+    expires_at: str | None = Field(default=None, max_length=64)
+
+
+class ApiKeySummaryResponse(BaseModel):
+    """Metadata view of an issued service API key (no secret material)."""
+
+    key_id: str
+    tenant_id: str
+    user_id: str
+    key_prefix: str
+    name: str
+    scopes: list[str] = Field(default_factory=list)
+    expires_at: str | None = None
+    last_used_at: str | None = None
+    is_active: bool = True
+
+
+class ApiKeyCreatedResponse(ApiKeySummaryResponse):
+    """One-time creation response containing the newly generated API key."""
+
+    api_key: str

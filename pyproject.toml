@@ -38,6 +38,8 @@ platform = [
     "langchain-core>=0.3.0",
     "celery>=5.3.0",
     "redis>=5.0.0",
+    "PyJWT>=2.8.0",
+    "cryptography>=42.0.0",
 ]
 
 [project.scripts]

@@ -41,16 +41,35 @@ def unregister_connection_engine(connection_id: str) -> None:
         _ENGINE_REGISTRY.pop(connection_id, None)
 
 
-def get_connection_engine(connection_id: str) -> Engine | None:
+def get_connection_engine(
+    connection_id: str, tenant_id: str | None = None
+) -> Engine | None:
     """Retrieves an active SQLAlchemy Engine for a given connection reference ID."""
     with _REGISTRY_LOCK:
-        return _ENGINE_REGISTRY.get(connection_id)
+        engine = _ENGINE_REGISTRY.get(connection_id)
+    if engine is not None:
+        return engine
+
+    from schemasense.config import get_platform_config
+
+    cfg = get_platform_config()
+    if cfg.is_advanced_mode and cfg.platform_db_url:
+        from schemasense.connectors import get_or_create_worker_engine
+
+        return get_or_create_worker_engine(connection_id, tenant_id=tenant_id)
+    return None
 
 
 def clear_connection_engines() -> None:
     """Clears all registered engines (used primarily in test tear-down)."""
     with _REGISTRY_LOCK:
         _ENGINE_REGISTRY.clear()
+    try:
+        from schemasense.connectors import clear_worker_engine_cache
+
+        clear_worker_engine_cache()
+    except ImportError:
+        pass
 
 
 # ─────────────────────────────────────────────────────────────
@@ -104,7 +123,9 @@ class InspectSchemaTool(BaseAgentTool):
         idempotency_key: str = "",
     ) -> ToolInvocationResult:
         start_time = time.perf_counter()
-        engine = get_connection_engine(context.connection_id)
+        engine = get_connection_engine(
+            context.connection_id, tenant_id=context.tenant_id
+        )
         if engine is None:
             return ToolInvocationResult(
                 tool_name=self.name,
@@ -203,7 +224,9 @@ class ProfileColumnTool(BaseAgentTool):
                 duration_ms=(time.perf_counter() - start_time) * 1000,
             )
 
-        engine = get_connection_engine(context.connection_id)
+        engine = get_connection_engine(
+            context.connection_id, tenant_id=context.tenant_id
+        )
         if engine is None:
             return ToolInvocationResult(
                 tool_name=self.name,
@@ -383,7 +406,9 @@ class ExecuteSafeQueryTool(BaseAgentTool):
         dialect = parameters.get("dialect", "postgres")
         max_rows = min(int(parameters.get("max_rows", 100)), 1000)
 
-        engine = get_connection_engine(context.connection_id)
+        engine = get_connection_engine(
+            context.connection_id, tenant_id=context.tenant_id
+        )
         if engine is None:
             return ToolInvocationResult(
                 tool_name=self.name,
