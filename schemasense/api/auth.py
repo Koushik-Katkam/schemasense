@@ -105,42 +105,66 @@ def _resolve_oidc_jwks_url(issuer: str, explicit_jwks_url: str | None) -> str:
     return jwks_uri
 
 
-def _resolve_signing_key_from_jwk_json(token: str, jwks_json: str) -> jwt.PyJWK:
+def _decode_with_jwk_json(
+    token: str,
+    jwks_json: str,
+    *,
+    algorithms: list[str],
+    issuer: str | None,
+    audience: str | None,
+    options: dict[str, Any],
+) -> dict[str, Any]:
+    """Verifies JWT directly against every key in a configured JWKS without unverified header inspection."""
     jwks_data = json.loads(jwks_json)
     jwk_set = jwt.PyJWKSet.from_dict(jwks_data)
-    header = jwt.get_unverified_header(token)
-    kid = header.get("kid")
-    if kid:
-        return jwk_set[kid]
-    if len(jwk_set.keys) == 1:
-        return jwk_set.keys[0]
-    raise ValueError("JWT header missing 'kid' for multi-key JWKS verification.")
+    if not jwk_set.keys:
+        raise ValueError("Configured JWKS contains no verification keys.")
 
-
-def _reject_disallowed_alg_header(token: str, allowed_algorithms: list[str]) -> str:
-    header = jwt.get_unverified_header(token)
-    alg = str(header.get("alg") or "").strip()
-    if not alg or alg.lower() == "none" or alg not in allowed_algorithms:
-        raise ValueError(
-            f"Unsupported or disallowed JWT signing algorithm '{alg or 'missing'}'."
-        )
-    return alg
+    last_sig_err: Exception | None = None
+    for jwk in jwk_set.keys:
+        try:
+            return jwt.decode(
+                token,
+                jwk.key,
+                algorithms=algorithms,
+                issuer=issuer,
+                audience=audience,
+                options=options,  # type: ignore[arg-type]
+            )
+        except jwt.InvalidSignatureError as exc:
+            last_sig_err = exc
+            continue
+    raise last_sig_err or ValueError("JWT signature verification failed against JWKS.")
 
 
 def _verify_oidc_jwt(token: str) -> dict[str, Any]:
     cfg = get_platform_config()
-    _reject_disallowed_alg_header(token, cfg.oidc_algorithms)
+    decode_options: dict[str, Any] = {
+        "verify_signature": True,
+        "verify_exp": True,
+        "verify_nbf": True,
+        "verify_iss": bool(cfg.oidc_issuer),
+        "verify_aud": bool(cfg.oidc_audience),
+        "require": ["exp", "sub"] + (["iss"] if cfg.oidc_issuer else []),
+    }
 
     if cfg.oidc_jwks_json:
-        signing_key = _resolve_signing_key_from_jwk_json(token, cfg.oidc_jwks_json)
-    else:
-        if not cfg.oidc_jwks_url and not cfg.oidc_issuer:
-            raise ValueError("OIDC JWKS URL or issuer must be configured.")
-        jwks_url = _resolve_oidc_jwks_url(
-            cfg.oidc_issuer or "",
-            cfg.oidc_jwks_url,
+        return _decode_with_jwk_json(
+            token,
+            cfg.oidc_jwks_json,
+            algorithms=cfg.oidc_algorithms,
+            issuer=cfg.oidc_issuer,
+            audience=cfg.oidc_audience,
+            options=decode_options,
         )
-        signing_key = _get_jwks_client(jwks_url).get_signing_key_from_jwt(token)
+
+    if not cfg.oidc_jwks_url and not cfg.oidc_issuer:
+        raise ValueError("OIDC JWKS URL or issuer must be configured.")
+    jwks_url = _resolve_oidc_jwks_url(
+        cfg.oidc_issuer or "",
+        cfg.oidc_jwks_url,
+    )
+    signing_key = _get_jwks_client(jwks_url).get_signing_key_from_jwt(token)
 
     return jwt.decode(
         token,
@@ -148,20 +172,12 @@ def _verify_oidc_jwt(token: str) -> dict[str, Any]:
         algorithms=cfg.oidc_algorithms,
         issuer=cfg.oidc_issuer,
         audience=cfg.oidc_audience,
-        options={
-            "verify_signature": True,
-            "verify_exp": True,
-            "verify_nbf": True,
-            "verify_iss": bool(cfg.oidc_issuer),
-            "verify_aud": bool(cfg.oidc_audience),
-            "require": ["exp", "sub"] + (["iss"] if cfg.oidc_issuer else []),
-        },
+        options=decode_options,  # type: ignore[arg-type]
     )
 
 
 def _verify_local_hs256_jwt(token: str, secret: str) -> dict[str, Any]:
     """Verifies symmetric HS256 JWTs for local/non-production test environments."""
-    _reject_disallowed_alg_header(token, ["HS256"])
     return jwt.decode(
         token,
         secret,
@@ -178,14 +194,26 @@ def _verify_iap_jwt(assertion: str) -> dict[str, Any]:
     cfg = get_platform_config()
     if not cfg.iap_audience:
         raise ValueError("SCHEMASENSE_IAP_AUDIENCE must be configured for IAP.")
-    _reject_disallowed_alg_header(assertion, ["ES256"])
+
+    iap_options: dict[str, Any] = {
+        "verify_signature": True,
+        "verify_exp": True,
+        "verify_iss": True,
+        "verify_aud": True,
+        "require": ["exp", "iss", "aud", "sub"],
+    }
 
     if cfg.iap_jwks_json:
-        signing_key = _resolve_signing_key_from_jwk_json(assertion, cfg.iap_jwks_json)
-    else:
-        signing_key = _get_jwks_client(cfg.iap_jwks_url).get_signing_key_from_jwt(
-            assertion
+        return _decode_with_jwk_json(
+            assertion,
+            cfg.iap_jwks_json,
+            algorithms=["ES256"],
+            issuer="https://cloud.google.com/iap",
+            audience=cfg.iap_audience,
+            options=iap_options,
         )
+
+    signing_key = _get_jwks_client(cfg.iap_jwks_url).get_signing_key_from_jwt(assertion)
 
     return jwt.decode(
         assertion,

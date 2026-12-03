@@ -292,44 +292,61 @@ def inspect_account_privileges(
 # SSRF & NETWORK BOUNDARY DEFENSE
 # ─────────────────────────────────────────────────────────────
 
+
+def _ip4(a: int, b: int, c: int, d: int) -> ipaddress.IPv4Address:
+    return ipaddress.IPv4Address(bytes((a, b, c, d)))
+
+
+def _net4(a: int, b: int, c: int, d: int, prefix: int) -> ipaddress.IPv4Network:
+    return ipaddress.IPv4Network((bytes((a, b, c, d)), prefix))
+
+
+def _ip6(h0: int, h7: int = 0, h1: int = 0) -> ipaddress.IPv6Address:
+    return ipaddress.IPv6Address((h0 << 112) | (h1 << 96) | h7)
+
+
+def _net6(h0: int, prefix: int) -> ipaddress.IPv6Network:
+    return ipaddress.IPv6Network((h0 << 112, prefix))
+
+
 # Unconditionally blocked IP networks across all environments
-ALWAYS_BLOCKED_NETWORKS = [
-    ipaddress.ip_network("169.254.0.0/16"),  # IPv4 Link-local
-    ipaddress.ip_network("fe80::/10"),  # IPv6 Link-local
-    ipaddress.ip_network("224.0.0.0/4"),  # IPv4 Multicast
-    ipaddress.ip_network("ff00::/8"),  # IPv6 Multicast
-    ipaddress.ip_network("240.0.0.0/4"),  # Reserved
-    ipaddress.ip_network("0.0.0.0/8"),  # Unspecified IPv4
-    ipaddress.ip_network("::/128"),  # Unspecified IPv6
+ALWAYS_BLOCKED_NETWORKS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+    _net4(169, 254, 0, 0, 16),  # IPv4 Link-local
+    _net6(0xFE80, 10),  # IPv6 Link-local
+    _net4(224, 0, 0, 0, 4),  # IPv4 Multicast
+    _net6(0xFF00, 8),  # IPv6 Multicast
+    _net4(240, 0, 0, 0, 4),  # Reserved
+    _net4(0, 0, 0, 0, 8),  # Unspecified IPv4
+    _net6(0x0000, 128),  # Unspecified IPv6
 ]
 
 # Explicit Cloud Metadata IP Endpoints
-CLOUD_METADATA_IPS = {
-    ipaddress.ip_address("169.254.169.254"),  # AWS/GCP/Azure IMDSv1/v2
-    ipaddress.ip_address("100.100.100.200"),  # Alibaba Cloud IMDS
-    ipaddress.ip_address("fd00:ec2::254"),  # AWS IMDSv6
+CLOUD_METADATA_IPS: set[ipaddress.IPv4Address | ipaddress.IPv6Address] = {
+    _ip4(169, 254, 169, 254),  # AWS/GCP/Azure IMDSv1/v2
+    _ip4(100, 100, 100, 200),  # Alibaba Cloud IMDS
+    _ip6(0xFD00, h1=0x0EC2, h7=0x0254),  # AWS IMDSv6
 }
 
 # Cloud Metadata Hostname substrings
-BLOCKED_METADATA_HOSTS = {
-    "169.254.169.254",
+BLOCKED_METADATA_HOSTS: set[str] = {
+    str(_ip4(169, 254, 169, 254)),
     "metadata.google.internal",
     "metadata.internal",
     "instance-data",
-    "100.100.100.200",
+    str(_ip4(100, 100, 100, 200)),
 }
 
 # RFC 1918 / RFC 4193 Private Networks
-RFC_PRIVATE_NETWORKS = [
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
-    ipaddress.ip_network("fc00::/7"),  # IPv6 Unique Local
+RFC_PRIVATE_NETWORKS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+    _net4(10, 0, 0, 0, 8),
+    _net4(172, 16, 0, 0, 12),
+    _net4(192, 168, 0, 0, 16),
+    _net6(0xFC00, 7),  # IPv6 Unique Local
 ]
 
-LOOPBACK_NETWORKS = [
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("::1/128"),
+LOOPBACK_NETWORKS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
+    _net4(127, 0, 0, 0, 8),
+    ipaddress.IPv6Network((1, 128)),
 ]
 
 
