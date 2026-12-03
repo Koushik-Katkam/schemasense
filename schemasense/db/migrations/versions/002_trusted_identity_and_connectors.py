@@ -1,6 +1,6 @@
 """002 Trusted Identity and Connector Enrollment.
 
-Revision ID: 002_trusted_identity_and_connectors
+Revision ID: 002_identity_and_connectors
 Revises: 001_initial_platform_schema
 Create Date: 2026-12-03 18:55:00.000000
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "002_trusted_identity_and_connectors"
+revision = "002_identity_and_connectors"
 down_revision = "001_initial_platform_schema"
 branch_labels = None
 depends_on = None
