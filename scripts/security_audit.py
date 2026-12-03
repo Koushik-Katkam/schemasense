@@ -12,21 +12,8 @@ import sys
 from datetime import datetime, timezone
 
 # Documented exceptions with expiration dates and compensating controls (Master Checklist S12)
-VULNERABILITY_EXCEPTIONS: dict[str, dict[str, str]] = {
-    "pillow": {
-        "reason": (
-            "Transitive dependency pulled in by Streamlit (<1.60) to maintain "
-            "Python 3.10 runtime support. Upstream Streamlit pins pillow<13."
-        ),
-        "compensating_control": (
-            "SchemaSense is a database schema assistant and SQL query generator. "
-            "It contains zero image processing, file upload image parsing, or "
-            "Pillow API invocations. Pillow code paths are completely unreachable "
-            "from user input."
-        ),
-        "expires": "2027-01-01",
-    }
-}
+# Cleared blanket pillow exception after raising Python floor to >=3.11 (pillow 13.0.0).
+VULNERABILITY_EXCEPTIONS: dict[str, dict[str, str]] = {}
 
 
 def run_audit(requirements_file: str = "requirements.txt") -> int:

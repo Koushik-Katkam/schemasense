@@ -1,9 +1,13 @@
 # Dependency constraints for reproducible builds & pilot deployments
-# Generated & verified for Python 3.10, 3.11, 3.12 compatibility
+# Generated & verified for Python 3.11, 3.12 compatibility
 # Use with: pip install -r requirements.txt -c constraints.txt
 
 # Core runtime dependencies
-streamlit==1.42.2
+streamlit==1.68.0
+pillow==13.0.0
+tornado==6.6.2
+filelock==4.3.2
+pyarrow==26.0.1
 google-genai==2.33.0
 pandas==2.3.3
 plotly==7.2.0
@@ -15,16 +19,28 @@ pymysql==1.2.4
 httpx==0.29.0
 pydantic==2.14.4
 
-# CI & Testing quality gate dependencies
+# CI, Platform, Auth & Build Tooling Dependencies
+pip==26.3
+setuptools==84.2.1
+wheel==0.48.0
+maturin==1.16.0
 pytest==9.2.0
 pytest-cov==7.1.0
 ruff==0.17.6
 pip-audit==2.10.1
 cyclonedx-bom==9.0.0
 detect-secrets==1.5.0
+hypothesis==6.170.27
+mypy==2.4.1
 fastapi==0.162.5
+uvicorn==0.55.0
+sse-starlette==3.7.1
 alembic==1.20.1
 langgraph==1.2.24
 langchain-core==1.7.7
 celery==5.7.0
 redis==8.1.0
+PyJWT==2.15.1
+cryptography==51.0.0
+playwright==1.65.3
+pytest-playwright==0.10.0

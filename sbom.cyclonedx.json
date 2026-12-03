@@ -1,8 +1,68 @@
 {
   "components": [
     {
-      "bom-ref": "requirements-L21",
-      "description": "requirements line 21: cyclonedx-bom==7.5.0",
+      "bom-ref": "requirements-L43",
+      "description": "requirements line 43: PyJWT==2.15.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/PyJWT/"
+        }
+      ],
+      "name": "PyJWT",
+      "purl": "pkg:pypi/pyjwt@2.15.1",
+      "type": "library",
+      "version": "2.15.1"
+    },
+    {
+      "bom-ref": "requirements-L38",
+      "description": "requirements line 38: alembic==1.20.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/alembic/"
+        }
+      ],
+      "name": "alembic",
+      "purl": "pkg:pypi/alembic@1.20.1",
+      "type": "library",
+      "version": "1.20.1"
+    },
+    {
+      "bom-ref": "requirements-L41",
+      "description": "requirements line 41: celery==5.7.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/celery/"
+        }
+      ],
+      "name": "celery",
+      "purl": "pkg:pypi/celery@5.7.0",
+      "type": "library",
+      "version": "5.7.0"
+    },
+    {
+      "bom-ref": "requirements-L44",
+      "description": "requirements line 44: cryptography==51.0.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/cryptography/"
+        }
+      ],
+      "name": "cryptography",
+      "purl": "pkg:pypi/cryptography@51.0.0",
+      "type": "library",
+      "version": "51.0.0"
+    },
+    {
+      "bom-ref": "requirements-L31",
+      "description": "requirements line 31: cyclonedx-bom==9.0.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -11,13 +71,13 @@
         }
       ],
       "name": "cyclonedx-bom",
-      "purl": "pkg:pypi/cyclonedx-bom@7.5.0",
+      "purl": "pkg:pypi/cyclonedx-bom@9.0.0",
       "type": "library",
-      "version": "7.5.0"
+      "version": "9.0.0"
     },
     {
-      "bom-ref": "requirements-L22",
-      "description": "requirements line 22: detect-secrets==1.5.0",
+      "bom-ref": "requirements-L32",
+      "description": "requirements line 32: detect-secrets==1.5.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -31,8 +91,38 @@
       "version": "1.5.0"
     },
     {
-      "bom-ref": "requirements-L7",
-      "description": "requirements line 7: google-genai==2.33.0",
+      "bom-ref": "requirements-L35",
+      "description": "requirements line 35: fastapi==0.162.5",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/fastapi/"
+        }
+      ],
+      "name": "fastapi",
+      "purl": "pkg:pypi/fastapi@0.162.5",
+      "type": "library",
+      "version": "0.162.5"
+    },
+    {
+      "bom-ref": "requirements-L9",
+      "description": "requirements line 9: filelock==4.3.2",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/filelock/"
+        }
+      ],
+      "name": "filelock",
+      "purl": "pkg:pypi/filelock@4.3.2",
+      "type": "library",
+      "version": "4.3.2"
+    },
+    {
+      "bom-ref": "requirements-L11",
+      "description": "requirements line 11: google-genai==2.33.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -46,8 +136,98 @@
       "version": "2.33.0"
     },
     {
-      "bom-ref": "requirements-L8",
-      "description": "requirements line 8: pandas==2.3.3",
+      "bom-ref": "requirements-L19",
+      "description": "requirements line 19: httpx==0.29.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/httpx/"
+        }
+      ],
+      "name": "httpx",
+      "purl": "pkg:pypi/httpx@0.29.0",
+      "type": "library",
+      "version": "0.29.0"
+    },
+    {
+      "bom-ref": "requirements-L33",
+      "description": "requirements line 33: hypothesis==6.170.27",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/hypothesis/"
+        }
+      ],
+      "name": "hypothesis",
+      "purl": "pkg:pypi/hypothesis@6.170.27",
+      "type": "library",
+      "version": "6.170.27"
+    },
+    {
+      "bom-ref": "requirements-L40",
+      "description": "requirements line 40: langchain-core==1.7.7",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/langchain-core/"
+        }
+      ],
+      "name": "langchain-core",
+      "purl": "pkg:pypi/langchain-core@1.7.7",
+      "type": "library",
+      "version": "1.7.7"
+    },
+    {
+      "bom-ref": "requirements-L39",
+      "description": "requirements line 39: langgraph==1.2.24",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/langgraph/"
+        }
+      ],
+      "name": "langgraph",
+      "purl": "pkg:pypi/langgraph@1.2.24",
+      "type": "library",
+      "version": "1.2.24"
+    },
+    {
+      "bom-ref": "requirements-L26",
+      "description": "requirements line 26: maturin==1.16.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/maturin/"
+        }
+      ],
+      "name": "maturin",
+      "purl": "pkg:pypi/maturin@1.16.0",
+      "type": "library",
+      "version": "1.16.0"
+    },
+    {
+      "bom-ref": "requirements-L34",
+      "description": "requirements line 34: mypy==2.4.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/mypy/"
+        }
+      ],
+      "name": "mypy",
+      "purl": "pkg:pypi/mypy@2.4.1",
+      "type": "library",
+      "version": "2.4.1"
+    },
+    {
+      "bom-ref": "requirements-L12",
+      "description": "requirements line 12: pandas==2.3.3",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -61,8 +241,38 @@
       "version": "2.3.3"
     },
     {
-      "bom-ref": "requirements-L20",
-      "description": "requirements line 20: pip-audit==2.10.1",
+      "bom-ref": "requirements-L7",
+      "description": "requirements line 7: pillow==13.0.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/pillow/"
+        }
+      ],
+      "name": "pillow",
+      "purl": "pkg:pypi/pillow@13.0.0",
+      "type": "library",
+      "version": "13.0.0"
+    },
+    {
+      "bom-ref": "requirements-L23",
+      "description": "requirements line 23: pip==26.3",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/pip/"
+        }
+      ],
+      "name": "pip",
+      "purl": "pkg:pypi/pip@26.3",
+      "type": "library",
+      "version": "26.3"
+    },
+    {
+      "bom-ref": "requirements-L30",
+      "description": "requirements line 30: pip-audit==2.10.1",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -76,8 +286,23 @@
       "version": "2.10.1"
     },
     {
-      "bom-ref": "requirements-L9",
-      "description": "requirements line 9: plotly==7.1.0",
+      "bom-ref": "requirements-L45",
+      "description": "requirements line 45: playwright==1.65.3",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/playwright/"
+        }
+      ],
+      "name": "playwright",
+      "purl": "pkg:pypi/playwright@1.65.3",
+      "type": "library",
+      "version": "1.65.3"
+    },
+    {
+      "bom-ref": "requirements-L13",
+      "description": "requirements line 13: plotly==7.2.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -86,13 +311,13 @@
         }
       ],
       "name": "plotly",
-      "purl": "pkg:pypi/plotly@7.1.0",
+      "purl": "pkg:pypi/plotly@7.2.0",
       "type": "library",
-      "version": "7.1.0"
+      "version": "7.2.0"
     },
     {
-      "bom-ref": "requirements-L13",
-      "description": "requirements line 13: psycopg2-binary==2.9.13",
+      "bom-ref": "requirements-L17",
+      "description": "requirements line 17: psycopg2-binary==2.9.13",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -106,8 +331,38 @@
       "version": "2.9.13"
     },
     {
-      "bom-ref": "requirements-L14",
-      "description": "requirements line 14: pymysql==1.2.3",
+      "bom-ref": "requirements-L10",
+      "description": "requirements line 10: pyarrow==26.0.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/pyarrow/"
+        }
+      ],
+      "name": "pyarrow",
+      "purl": "pkg:pypi/pyarrow@26.0.1",
+      "type": "library",
+      "version": "26.0.1"
+    },
+    {
+      "bom-ref": "requirements-L20",
+      "description": "requirements line 20: pydantic==2.14.4",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/pydantic/"
+        }
+      ],
+      "name": "pydantic",
+      "purl": "pkg:pypi/pydantic@2.14.4",
+      "type": "library",
+      "version": "2.14.4"
+    },
+    {
+      "bom-ref": "requirements-L18",
+      "description": "requirements line 18: pymysql==1.2.4",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -116,13 +371,13 @@
         }
       ],
       "name": "pymysql",
-      "purl": "pkg:pypi/pymysql@1.2.3",
+      "purl": "pkg:pypi/pymysql@1.2.4",
       "type": "library",
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
-      "bom-ref": "requirements-L12",
-      "description": "requirements line 12: pypdf==6.21.2",
+      "bom-ref": "requirements-L16",
+      "description": "requirements line 16: pypdf==7.2.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -131,13 +386,13 @@
         }
       ],
       "name": "pypdf",
-      "purl": "pkg:pypi/pypdf@6.21.2",
+      "purl": "pkg:pypi/pypdf@7.2.0",
       "type": "library",
-      "version": "6.21.2"
+      "version": "7.2.0"
     },
     {
-      "bom-ref": "requirements-L17",
-      "description": "requirements line 17: pytest==9.1.1",
+      "bom-ref": "requirements-L27",
+      "description": "requirements line 27: pytest==9.2.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -146,13 +401,13 @@
         }
       ],
       "name": "pytest",
-      "purl": "pkg:pypi/pytest@9.1.1",
+      "purl": "pkg:pypi/pytest@9.2.0",
       "type": "library",
-      "version": "9.1.1"
+      "version": "9.2.0"
     },
     {
-      "bom-ref": "requirements-L18",
-      "description": "requirements line 18: pytest-cov==7.1.0",
+      "bom-ref": "requirements-L28",
+      "description": "requirements line 28: pytest-cov==7.1.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -166,8 +421,38 @@
       "version": "7.1.0"
     },
     {
-      "bom-ref": "requirements-L19",
-      "description": "requirements line 19: ruff==0.17.2",
+      "bom-ref": "requirements-L46",
+      "description": "requirements line 46: pytest-playwright==0.10.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/pytest-playwright/"
+        }
+      ],
+      "name": "pytest-playwright",
+      "purl": "pkg:pypi/pytest-playwright@0.10.0",
+      "type": "library",
+      "version": "0.10.0"
+    },
+    {
+      "bom-ref": "requirements-L42",
+      "description": "requirements line 42: redis==8.1.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/redis/"
+        }
+      ],
+      "name": "redis",
+      "purl": "pkg:pypi/redis@8.1.0",
+      "type": "library",
+      "version": "8.1.0"
+    },
+    {
+      "bom-ref": "requirements-L29",
+      "description": "requirements line 29: ruff==0.17.6",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -176,13 +461,28 @@
         }
       ],
       "name": "ruff",
-      "purl": "pkg:pypi/ruff@0.17.2",
+      "purl": "pkg:pypi/ruff@0.17.6",
       "type": "library",
-      "version": "0.17.2"
+      "version": "0.17.6"
     },
     {
-      "bom-ref": "requirements-L10",
-      "description": "requirements line 10: sqlalchemy==2.0.55",
+      "bom-ref": "requirements-L24",
+      "description": "requirements line 24: setuptools==84.2.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/setuptools/"
+        }
+      ],
+      "name": "setuptools",
+      "purl": "pkg:pypi/setuptools@84.2.1",
+      "type": "library",
+      "version": "84.2.1"
+    },
+    {
+      "bom-ref": "requirements-L14",
+      "description": "requirements line 14: sqlalchemy==2.0.58",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -191,13 +491,13 @@
         }
       ],
       "name": "sqlalchemy",
-      "purl": "pkg:pypi/sqlalchemy@2.0.55",
+      "purl": "pkg:pypi/sqlalchemy@2.0.58",
       "type": "library",
-      "version": "2.0.55"
+      "version": "2.0.58"
     },
     {
-      "bom-ref": "requirements-L11",
-      "description": "requirements line 11: sqlglot==30.24.0",
+      "bom-ref": "requirements-L15",
+      "description": "requirements line 15: sqlglot==30.35.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -206,13 +506,28 @@
         }
       ],
       "name": "sqlglot",
-      "purl": "pkg:pypi/sqlglot@30.24.0",
+      "purl": "pkg:pypi/sqlglot@30.35.0",
       "type": "library",
-      "version": "30.24.0"
+      "version": "30.35.0"
+    },
+    {
+      "bom-ref": "requirements-L37",
+      "description": "requirements line 37: sse-starlette==3.7.1",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/sse-starlette/"
+        }
+      ],
+      "name": "sse-starlette",
+      "purl": "pkg:pypi/sse-starlette@3.7.1",
+      "type": "library",
+      "version": "3.7.1"
     },
     {
       "bom-ref": "requirements-L6",
-      "description": "requirements line 6: streamlit==1.42.2",
+      "description": "requirements line 6: streamlit==1.68.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -221,9 +536,54 @@
         }
       ],
       "name": "streamlit",
-      "purl": "pkg:pypi/streamlit@1.42.2",
+      "purl": "pkg:pypi/streamlit@1.68.0",
       "type": "library",
-      "version": "1.42.2"
+      "version": "1.68.0"
+    },
+    {
+      "bom-ref": "requirements-L8",
+      "description": "requirements line 8: tornado==6.6.2",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/tornado/"
+        }
+      ],
+      "name": "tornado",
+      "purl": "pkg:pypi/tornado@6.6.2",
+      "type": "library",
+      "version": "6.6.2"
+    },
+    {
+      "bom-ref": "requirements-L36",
+      "description": "requirements line 36: uvicorn==0.55.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/uvicorn/"
+        }
+      ],
+      "name": "uvicorn",
+      "purl": "pkg:pypi/uvicorn@0.55.0",
+      "type": "library",
+      "version": "0.55.0"
+    },
+    {
+      "bom-ref": "requirements-L25",
+      "description": "requirements line 25: wheel==0.48.0",
+      "externalReferences": [
+        {
+          "comment": "implicit dist url",
+          "type": "distribution",
+          "url": "https://pypi.org/simple/wheel/"
+        }
+      ],
+      "name": "wheel",
+      "purl": "pkg:pypi/wheel@0.48.0",
+      "type": "library",
+      "version": "0.48.0"
     }
   ],
   "dependencies": [
@@ -243,6 +603,12 @@
       "ref": "requirements-L14"
     },
     {
+      "ref": "requirements-L15"
+    },
+    {
+      "ref": "requirements-L16"
+    },
+    {
       "ref": "requirements-L17"
     },
     {
@@ -255,10 +621,76 @@
       "ref": "requirements-L20"
     },
     {
-      "ref": "requirements-L21"
+      "ref": "requirements-L23"
     },
     {
-      "ref": "requirements-L22"
+      "ref": "requirements-L24"
+    },
+    {
+      "ref": "requirements-L25"
+    },
+    {
+      "ref": "requirements-L26"
+    },
+    {
+      "ref": "requirements-L27"
+    },
+    {
+      "ref": "requirements-L28"
+    },
+    {
+      "ref": "requirements-L29"
+    },
+    {
+      "ref": "requirements-L30"
+    },
+    {
+      "ref": "requirements-L31"
+    },
+    {
+      "ref": "requirements-L32"
+    },
+    {
+      "ref": "requirements-L33"
+    },
+    {
+      "ref": "requirements-L34"
+    },
+    {
+      "ref": "requirements-L35"
+    },
+    {
+      "ref": "requirements-L36"
+    },
+    {
+      "ref": "requirements-L37"
+    },
+    {
+      "ref": "requirements-L38"
+    },
+    {
+      "ref": "requirements-L39"
+    },
+    {
+      "ref": "requirements-L40"
+    },
+    {
+      "ref": "requirements-L41"
+    },
+    {
+      "ref": "requirements-L42"
+    },
+    {
+      "ref": "requirements-L43"
+    },
+    {
+      "ref": "requirements-L44"
+    },
+    {
+      "ref": "requirements-L45"
+    },
+    {
+      "ref": "requirements-L46"
     },
     {
       "ref": "requirements-L6"
@@ -274,7 +706,7 @@
     }
   ],
   "metadata": {
-    "timestamp": "2026-10-28T08:43:02.885268+00:00",
+    "timestamp": "2026-12-03T17:14:07.117740+00:00",
     "tools": {
       "components": [
         {
@@ -378,7 +810,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:ca816466-5a45-48b9-ab27-f6ebbea5cf26",
+  "serialNumber": "urn:uuid:1c3ed467-1187-4e36-a106-deae7c447c61",
   "version": 1,
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",

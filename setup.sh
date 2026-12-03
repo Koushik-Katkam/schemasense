@@ -10,9 +10,9 @@ cd "$SCRIPT_DIR"
 # Install project dependencies
 echo "📦 Installing project dependencies..."
 if [ -f "constraints.txt" ]; then
-    pip install -r requirements.txt -c constraints.txt
+    pip install --only-binary :all: -r requirements.txt -c constraints.txt
 else
-    pip install -r requirements.txt
+    pip install --only-binary :all: -r requirements.txt
 fi
 
 # Verify critical packages

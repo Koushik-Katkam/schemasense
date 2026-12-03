@@ -3,7 +3,7 @@
 > **Polyglot Database Intelligence Platform** | **FastAPI Application Gateway** | **12-State LangGraph Agent** | **Celery + Redis Workloads** | **PyO3 Native Core** | **SQLAlchemy** | **Streamlit**
 
 [![SchemaSense CI](https://github.com/KatkamKoushik/schemasense/actions/workflows/ci.yml/badge.svg)](https://github.com/KatkamKoushik/schemasense/actions/workflows/ci.yml)
-[![Python Versions](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](https://python.org)
+[![Python Versions](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](https://python.org)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.39%2B-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![LangGraph](https://img.shields.io/badge/LangGraph-12--State%20Lifecycle-blueviolet)](https://github.com/langchain-ai/langgraph)
@@ -24,7 +24,7 @@ SchemaSense 2.0 enforces a strict dual-mode operational contract separating ligh
 | Dimension | Simple Mode (Default / Developer / Streamlit Cloud) | Advanced Mode (Enterprise Platform / Production) |
 |---|---|---|
 | **Target Audience** | Individual developers, data analysts, quick local triage | Enterprise teams, multi-tenant SaaS, high-throughput agents |
-| **Dependencies** | Python 3.10+ & Streamlit (`requirements.txt`). Zero external daemons. | Optional extra: `pip install -e .[platform]` (`FastAPI`, `Celery`, `Redis`, `PostgreSQL`) |
+| **Dependencies** | Python 3.11+ & Streamlit (`requirements.txt`). Zero external daemons. | Optional extra: `pip install -e .[platform]` (`FastAPI`, `Celery`, `Redis`, `PostgreSQL`) |
 | **Application Gateway** | Direct Streamlit interactive console | `FastAPI` (REST, sequenced SSE streaming, OIDC/JWT auth) |
 | **Agent Execution** | Synchronous, in-process execution with `InMemorySaver` / `SqliteSaver` | Asynchronous 12-state `LangGraph` with `AsyncPostgresSaver` |
 | **Background Workloads**| In-process synchronous execution (strictly restricted to Simple Mode) | `Celery` workers with `Redis` broker, at-least-once leasing, and fail-fast outages |
@@ -75,7 +75,7 @@ VERIFY ──> DELIVER ──> AUDIT_AND_LEARN <──────────�
 
 | Component | Supported Versions | Notes |
 |---|---|---|
-| **Python** | 3.10, 3.11, 3.12 | Verified across automated GitHub Actions matrix. |
+| **Python** | 3.11, 3.12 | Verified across automated GitHub Actions matrix. |
 | **PostgreSQL** | 14, 15, 16 | Tested against `postgres:16-alpine`. Uses `psycopg2-binary`. Supports AWS RDS, Aurora, Azure PostgreSQL, Cloud SQL, Supabase, Neon. |
 | **MySQL** | 8.0, 8.4 LTS | Tested against `mysql:8.4`. Uses `pymysql` with `utf8mb4`. Supports AWS RDS MySQL, Azure Database for MySQL, Cloud SQL. |
 | **SQLite** | 3.x | In-memory (`:memory:`) and local file testing with zero driver install. |

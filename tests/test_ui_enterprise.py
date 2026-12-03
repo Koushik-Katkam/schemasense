@@ -107,13 +107,12 @@ def test_ui_sqlite_connection_and_diff():
         db_type_select.select("SQLite")
         at.run()
 
-        # Enter SQLite DB file path
+        # Enter SQLite DB file path and submit form in the same interaction batch
         path_input = next(
             (t for t in at.sidebar.text_input if "Database File Path" in t.label), None
         )
         assert path_input is not None
         path_input.input(db_path)
-        at.run()
 
         # Click Connect
         connect_btn = next(

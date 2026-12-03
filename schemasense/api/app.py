@@ -7,6 +7,7 @@ separated liveness/readiness probes, and security header enforcement.
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -103,4 +104,6 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("schemasense.api.app:app", host="0.0.0.0", port=8000)
+    bind_host = os.getenv("SCHEMASENSE_API_HOST", "127.0.0.1")
+    bind_port = int(os.getenv("SCHEMASENSE_API_PORT", "8000"))
+    uvicorn.run("schemasense.api.app:app", host=bind_host, port=bind_port)

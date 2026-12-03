@@ -20,17 +20,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Install audit & SBOM tooling
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt -c constraints.txt
+          python -m pip install --only-binary :all: -c constraints.txt pip
+          pip install --only-binary :all: -r requirements.txt -r requirements-dev.txt -c constraints.txt
 
       - name: Dependency vulnerability audit (pip-audit & Master Checklist S12 triage)
         run: |
@@ -45,7 +45,7 @@ jobs:
           cyclonedx-py requirements constraints.txt -o sbom.cyclonedx.json
 
       - name: Upload SBOM release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: schemasense-sbom
           path: sbom.cyclonedx.json
@@ -57,10 +57,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy, rustfmt
 
@@ -83,30 +83,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12"]
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Install dependencies (reproducible with constraints)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt -c constraints.txt
-          pip install maturin
+          python -m pip install --only-binary :all: -c constraints.txt pip
+          pip install --only-binary :all: -r requirements.txt -r requirements-dev.txt -c constraints.txt
+          pip install --only-binary :all: -c constraints.txt maturin
 
       - name: Build & install native Rust extension (schemasense-core)
         run: |
           maturin build --manifest-path crates/schemasense_core/Cargo.toml --out dist
-          pip install dist/*.whl
+          pip install --only-binary :all: --no-deps dist/*.whl
 
       - name: Lint with Ruff
         run: |
@@ -129,7 +129,7 @@ jobs:
           pytest -v --ignore=tests/test_live_integration.py --cov=schemasense --cov-report=term-missing --cov-report=xml:coverage-unit-${{ matrix.python-version }}.xml --cov-fail-under=70
 
       - name: Upload unit test coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage-unit-${{ matrix.python-version }}
           path: coverage-unit-${{ matrix.python-version }}.xml
@@ -141,17 +141,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Install pure-Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt -c constraints.txt
+          python -m pip install --only-binary :all: -c constraints.txt pip
+          pip install --only-binary :all: -r requirements.txt -r requirements-dev.txt -c constraints.txt
 
       - name: Run tests verifying pure-Python fallback execution
         run: |
@@ -196,26 +196,26 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Install dependencies (reproducible with constraints)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt -c constraints.txt
-          pip install maturin
+          python -m pip install --only-binary :all: -c constraints.txt pip
+          pip install --only-binary :all: -r requirements.txt -r requirements-dev.txt -c constraints.txt
+          pip install --only-binary :all: -c constraints.txt maturin
 
       - name: Build & install native Rust extension (schemasense-core)
         run: |
           maturin build --manifest-path crates/schemasense_core/Cargo.toml --out dist
-          pip install dist/*.whl
+          pip install --only-binary :all: --no-deps dist/*.whl
 
       - name: Run live integration tests & adversarial suite
         run: |
@@ -223,7 +223,7 @@ jobs:
 
       - name: Install Playwright & Chromium browser
         run: |
-          pip install playwright pytest-playwright
+          pip install --only-binary :all: -c constraints.txt playwright pytest-playwright
           playwright install --with-deps chromium
 
       - name: Run Playwright E2E browser smoke tests
@@ -231,7 +231,7 @@ jobs:
           pytest -v tests/test_e2e_playwright.py
 
       - name: Upload integration test coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: coverage-integration
           path: coverage-integration.xml
@@ -244,27 +244,27 @@ jobs:
     needs: [lint-and-unit-tests, rust-core-clippy-and-test]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 
       - name: Build clean root & native wheels and verify empty-directory boot
         run: |
           mkdir -p /tmp/ss_pkg_check/src /tmp/ss_pkg_check/dist /tmp/ss_pkg_check/empty
           git archive HEAD | tar -x -C /tmp/ss_pkg_check/src
           python -m venv /tmp/ss_pkg_check/venv
-          /tmp/ss_pkg_check/venv/bin/pip install --upgrade pip setuptools wheel maturin
+          /tmp/ss_pkg_check/venv/bin/pip install --only-binary :all: -c constraints.txt pip setuptools wheel maturin
           /tmp/ss_pkg_check/venv/bin/maturin build --release --manifest-path /tmp/ss_pkg_check/src/crates/schemasense_core/Cargo.toml --out /tmp/ss_pkg_check/dist
           /tmp/ss_pkg_check/venv/bin/pip wheel --no-deps --no-build-isolation /tmp/ss_pkg_check/src -w /tmp/ss_pkg_check/dist
           APP_WHL=$(ls /tmp/ss_pkg_check/dist/schemasense-*.whl | head -n 1)
           CORE_WHL=$(ls /tmp/ss_pkg_check/dist/schemasense_core-*.whl | head -n 1)
-          /tmp/ss_pkg_check/venv/bin/pip install -c constraints.txt "${CORE_WHL}" "${APP_WHL}[platform]"
+          /tmp/ss_pkg_check/venv/bin/pip install --only-binary :all: -c constraints.txt "${CORE_WHL}" "${APP_WHL}[platform]"
           (
             cd /tmp/ss_pkg_check/empty
             /tmp/ss_pkg_check/venv/bin/schemasense-migrate upgrade head --db-url sqlite:////tmp/ss_pkg_check/empty/pkg_test.db

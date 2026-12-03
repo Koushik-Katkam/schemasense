@@ -280,7 +280,29 @@ def test_iap_rejects_unsigned_header_and_verifies_signed_assertion(
     )
     assert spoof_resp.status_code == 401
 
-    # Signed ES256 IAP assertion succeeds
+    # Signed ES256 IAP assertion succeeds even when oct and RSA keys precede the EC key in JWKS
+    rsa_priv, rsa_jwks = _generate_rsa_jwk_pair(kid="rsa-first")
+    mixed_jwks = json.dumps(
+        {
+            "keys": [
+                {"kty": "oct", "kid": "oct-first", "k": "c2VjcmV0LWtleS1mb3Itandrcw"},
+                json.loads(rsa_jwks)["keys"][0],
+                json.loads(iap_jwks)["keys"][0],
+            ]
+        }
+    )
+    mixed_cfg = PlatformConfig(
+        mode="advanced",
+        jwt_secret_key="enterprise-jwt-secret-key-at-least-32",
+        platform_db_url=db_url,
+        redis_url="redis://localhost:6379/0",
+        iap_enabled=True,
+        iap_audience="/projects/12345/global/backendServices/67890",
+        iap_jwks_json=mixed_jwks,
+    )
+    set_platform_config(mixed_cfg)
+    mixed_client = TestClient(create_app(mixed_cfg))
+
     now = int(time.time())
     iap_jwt = jwt.encode(
         {
@@ -296,7 +318,7 @@ def test_iap_rejects_unsigned_header_and_verifies_signed_assertion(
         algorithm="ES256",
         headers={"kid": "iap-ec-1"},
     )
-    ok_resp = client.get(
+    ok_resp = mixed_client.get(
         "/api/v1/connections",
         headers={"X-Goog-IAP-JWT-Assertion": iap_jwt},
     )
