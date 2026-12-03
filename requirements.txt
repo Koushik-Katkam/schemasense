@@ -1,4 +1,4 @@
-streamlit>=1.54.0,<1.60.0
+streamlit>=1.68.0,<2.0.0
 google-genai>=2.33.0
 pandas>=2.1.0,<3.0.0
 plotly>=5.20.0
