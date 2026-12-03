@@ -2,7 +2,7 @@
 # ==============================================================================
 # Stage 1: Build Native Rust Core (schemasense-core PyO3 ABI3 Wheel)
 # ==============================================================================
-FROM rust:1.80-slim-bullseye AS rust-builder
+FROM rust:1.80-slim-bookworm AS rust-builder
 WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -13,12 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip3 install --no-cache-dir "maturin>=1.5,<2.0"
+RUN python3 -m venv /opt/maturin && \
+    /opt/maturin/bin/pip install --no-cache-dir "maturin>=1.5,<2.0"
 
 COPY Cargo.toml Cargo.lock* ./
 COPY crates ./crates
 
-RUN maturin build --release --manifest-path crates/schemasense_core/Cargo.toml --out dist
+RUN /opt/maturin/bin/maturin build --release --manifest-path crates/schemasense_core/Cargo.toml --interpreter /opt/maturin/bin/python3 --out dist
 
 # ==============================================================================
 # Stage 2: Build Root Python Wheel (schemasense + packaged migrations)
