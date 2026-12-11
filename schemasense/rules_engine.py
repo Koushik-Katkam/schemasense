@@ -18,6 +18,7 @@ class PDFIngestionError(Exception):
 
 
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB maximum upload size
+MAX_PDF_PAGES = 50  # Maximum PDF pages processed per document
 MAX_EXTRACTED_CHARS = 50_000  # 50,000 maximum characters for prompt containment
 
 
@@ -50,7 +51,10 @@ def extract_rules_from_pdf(
                         f"PDF exceeds maximum allowed size of 10MB (got {size / (1024 * 1024):.1f}MB)."
                     )
             except (OSError, io.UnsupportedOperation):
-                pass
+                raw_chunk = stream.read(MAX_PDF_SIZE_BYTES + 1)
+                if len(raw_chunk) > MAX_PDF_SIZE_BYTES:
+                    raise PDFIngestionError("PDF exceeds maximum allowed size of 10MB.")
+                stream = io.BytesIO(raw_chunk)
 
     try:
         reader = PdfReader(stream)
@@ -63,7 +67,8 @@ def extract_rules_from_pdf(
             return []
 
         rules: list[str] = []
-        pages_to_read = min(len(reader.pages), max_pages)
+        bounded_max_pages = max(1, min(int(max_pages), MAX_PDF_PAGES))
+        pages_to_read = min(len(reader.pages), bounded_max_pages)
 
         for page_idx in range(pages_to_read):
             page = reader.pages[page_idx]

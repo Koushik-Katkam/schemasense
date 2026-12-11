@@ -19,7 +19,9 @@ def test_native_core_detection_and_metadata():
         assert "build_info" in info
         build_info = info["build_info"]
         assert build_info["version"] == "0.1.0"
-        assert build_info["abi3"] == "cp310-abi3"
+        assert build_info["abi3"] == "cp311-abi3"
+        assert build_info["rustc_version"].startswith("rustc ")
+        assert build_info.get("target")
     else:
         assert info["accelerated"] is False
         assert info["version"] is None

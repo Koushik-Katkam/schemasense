@@ -88,6 +88,13 @@ class AgentState(BaseModel):
     approval_decision_by: str | None = None
     approval_reason: str | None = None
 
+    plan_id: str | None = None
+    plan_version: int = 0
+    sql_digest: str | None = None
+    allowed_tables: list[str] = Field(default_factory=list)
+    approval_expires_at: str | None = None
+    fencing_token: int = 0
+
     generated_sql: str | None = None
     target_tables: list[str] = Field(default_factory=list)
     final_response: dict[str, Any] | None = None

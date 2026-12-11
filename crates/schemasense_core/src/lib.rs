@@ -43,8 +43,9 @@ fn build_info(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
             "release"
         },
     )?;
-    dict.set_item("abi3", "cp310-abi3")?;
-    dict.set_item("rustc_version", "1.100.0")?;
+    dict.set_item("abi3", "cp311-abi3")?;
+    dict.set_item("rustc_version", env!("SCHEMASENSE_RUSTC_VERSION"))?;
+    dict.set_item("target", env!("SCHEMASENSE_TARGET"))?;
     Ok(dict)
 }
 

@@ -6,7 +6,7 @@ import logging
 import threading
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import Engine
@@ -17,6 +17,49 @@ from schemasense.schema_inspector import inspect_database_schema
 from schemasense.sql_guard import SQLGuard, execute_safe_query
 
 logger = logging.getLogger("schemasense.agent.tools")
+
+
+def _sanitize_sql_identifier(raw: str, label: str) -> str:
+    clean = (raw or "").strip()
+    if not clean or any(
+        tok in clean for tok in (";", "--", "/*", "*/", "\n", "\r", "\x00")
+    ):
+        raise ValueError(f"Unsafe SQL identifier for {label}.")
+    return clean
+
+
+def _resolve_allowed_tables(
+    parameters: dict[str, Any],
+    context: "ExecutionContext",
+) -> list[str] | None:
+    """Resolves allowed_tables from tool parameters, execution context, or enrolled ConnectionReference."""
+    raw = parameters.get("allowed_tables")
+    if raw is None and context.allowed_tables:
+        raw = context.allowed_tables
+    if raw is None:
+        from schemasense.config import get_platform_config
+
+        cfg = get_platform_config()
+        if cfg.is_advanced_mode and cfg.platform_db_url:
+            try:
+                from schemasense.db.models import ConnectionReference
+                from schemasense.db.session import (
+                    apply_tenant_rls_context,
+                    get_session_factory,
+                )
+
+                with get_session_factory(pool_role="worker")() as session:
+                    apply_tenant_rls_context(session, context.tenant_id)
+                    rec = session.get(ConnectionReference, context.connection_id)
+                    if rec is not None and rec.allowed_tables:
+                        raw = list(rec.allowed_tables)
+            except Exception:  # noqa: BLE001
+                pass
+    if not raw:
+        return None
+    cleaned = [str(t).strip() for t in raw if str(t).strip()]
+    return cleaned or None
+
 
 # ─────────────────────────────────────────────────────────────
 # SERVER-SIDE CONNECTION ENGINE REGISTRY (Zero Secret Leakage)
@@ -84,6 +127,7 @@ class ExecutionContext:
     user_roles: list[str]
     connection_id: str
     dry_run: bool = False
+    allowed_tables: list[str] = field(default_factory=list)
 
 
 class BaseAgentTool(ABC):
@@ -237,12 +281,26 @@ class ProfileColumnTool(BaseAgentTool):
             )
 
         try:
-            # Query sample values securely using SQLGuard bounded query
-            query = f"SELECT {column_name} FROM {table_name} LIMIT {max_rows}"  # noqa: S608
-            df, _ = execute_safe_query(
-                engine, query, dialect="sqlite", max_rows=max_rows
+            clean_col = _sanitize_sql_identifier(str(column_name), "column_name")
+            clean_tbl = _sanitize_sql_identifier(str(table_name), "table_name")
+            raw_dialect = parameters.get("dialect") or getattr(
+                getattr(engine, "dialect", None), "name", "postgres"
             )
-            series = df[column_name] if column_name in df.columns else None
+            dialect = SQLGuard.normalize_dialect(str(raw_dialect))
+            effective_allowed = _resolve_allowed_tables(parameters, context)
+            preparer = engine.dialect.identifier_preparer
+            quoted_col = preparer.quote(clean_col)
+            quoted_tbl = ".".join(preparer.quote(part) for part in clean_tbl.split("."))
+            # Query sample values securely using SQLGuard bounded query in actual engine dialect
+            query = f"SELECT {quoted_col} FROM {quoted_tbl} LIMIT {max_rows}"  # noqa: S608
+            df, _ = execute_safe_query(
+                engine,
+                query,
+                dialect=dialect,
+                max_rows=max_rows,
+                allowed_tables=effective_allowed,
+            )
+            series = df[clean_col] if clean_col in df.columns else None
 
             if series is None:
                 return ToolInvocationResult(
@@ -419,11 +477,13 @@ class ExecuteSafeQueryTool(BaseAgentTool):
             )
 
         try:
+            effective_allowed = _resolve_allowed_tables(parameters, context)
             df, _ = execute_safe_query(
                 engine=engine,
                 query=sql_query,
                 dialect=dialect,
                 max_rows=max_rows,
+                allowed_tables=effective_allowed,
             )
             return ToolInvocationResult(
                 tool_name=self.name,

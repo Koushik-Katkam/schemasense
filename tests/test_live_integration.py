@@ -1103,3 +1103,118 @@ def test_live_pool_resource_bounds_configured(
     assert mysql_readonly_engine.pool.size() == 5
     assert mysql_readonly_engine.pool._max_overflow == 2
     assert mysql_readonly_engine.pool._timeout == 10
+
+
+def test_live_postgres_rls_pool_reuse_isolation(postgres_admin_engine):
+    """Verifies PostgreSQL SET LOCAL RLS isolation across pooled connections using a non-BYPASSRLS role."""
+    from sqlalchemy.orm import sessionmaker
+
+    from schemasense.db.session import (
+        apply_tenant_rls_context,
+        clear_tenant_rls_context,
+        verify_rls_role_safety,
+    )
+
+    rls_table = "stage1_rls_probe"
+    rls_role = "schemasense_rls_app"
+    rls_pass = "rls_probe_pass_123"
+
+    with postgres_admin_engine.begin() as conn:
+        conn.execute(text(f"DROP TABLE IF EXISTS {rls_table};"))
+        conn.execute(
+            text(
+                f"CREATE TABLE {rls_table} ("
+                "id SERIAL PRIMARY KEY, "
+                "tenant_id VARCHAR(64) NOT NULL, "
+                "secret_note VARCHAR(128) NOT NULL"
+                ");"
+            )
+        )
+        conn.execute(
+            text(
+                f"INSERT INTO {rls_table} (tenant_id, secret_note) VALUES "
+                "('tenant_a', 'alpha_1'), ('tenant_a', 'alpha_2'), ('tenant_b', 'beta_1');"
+            )
+        )
+        conn.execute(text(f"ALTER TABLE {rls_table} ENABLE ROW LEVEL SECURITY;"))
+        conn.execute(
+            text(
+                f"CREATE POLICY {rls_table}_isolation ON {rls_table} "
+                "USING ("
+                "NULLIF(current_setting('app.tenant_id', true), '') IS NOT NULL "
+                "AND tenant_id = current_setting('app.tenant_id', true)"
+                ") "
+                "WITH CHECK ("
+                "NULLIF(current_setting('app.tenant_id', true), '') IS NOT NULL "
+                "AND tenant_id = current_setting('app.tenant_id', true)"
+                ");"
+            )
+        )
+        role_exists = conn.execute(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": rls_role}
+        ).scalar()
+        if not role_exists:
+            conn.execute(
+                text(
+                    f"CREATE ROLE {rls_role} WITH LOGIN PASSWORD '{rls_pass}' "
+                    "NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+                )
+            )
+        conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {rls_role};"))
+        conn.execute(
+            text(f"GRANT SELECT, INSERT, DELETE ON {rls_table} TO {rls_role};")
+        )
+
+    app_url = build_safe_url(
+        db_type="PostgreSQL",
+        host=PG_HOST,
+        port=PG_PORT,
+        db_name="schemasense_test",
+        user=rls_role,
+        password=rls_pass,
+    )
+    app_engine = create_engine(app_url, pool_size=1, max_overflow=0, pool_pre_ping=True)
+    try:
+        is_safe, detail = verify_rls_role_safety(app_engine)
+        assert is_safe is True, detail
+
+        factory = sessionmaker(bind=app_engine, autoflush=False, autocommit=False)
+        with factory() as s_unset:
+            assert (
+                s_unset.execute(text(f"SELECT COUNT(*) FROM {rls_table}")).scalar() == 0
+            )
+
+        with factory() as s_a:
+            apply_tenant_rls_context(s_a, "tenant_a")
+            rows_a = (
+                s_a.execute(text(f"SELECT secret_note FROM {rls_table} ORDER BY id"))
+                .scalars()
+                .all()
+            )
+            assert list(rows_a) == ["alpha_1", "alpha_2"]
+            clear_tenant_rls_context(s_a)
+            s_a.commit()
+
+        # Reuses exact same pooled connection: must have zero leftover tenant_a context
+        with factory() as s_reused_unset:
+            assert (
+                s_reused_unset.execute(
+                    text(f"SELECT COUNT(*) FROM {rls_table}")
+                ).scalar()
+                == 0
+            )
+
+        with factory() as s_b:
+            apply_tenant_rls_context(s_b, "tenant_b")
+            rows_b = (
+                s_b.execute(text(f"SELECT secret_note FROM {rls_table} ORDER BY id"))
+                .scalars()
+                .all()
+            )
+            assert list(rows_b) == ["beta_1"]
+            clear_tenant_rls_context(s_b)
+            s_b.commit()
+    finally:
+        dispose_engine(app_engine)
+        with postgres_admin_engine.begin() as conn:
+            conn.execute(text(f"DROP TABLE IF EXISTS {rls_table};"))

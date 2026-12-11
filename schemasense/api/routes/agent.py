@@ -11,8 +11,11 @@ from fastapi.responses import StreamingResponse
 
 from schemasense.agent import (
     ApprovalAction,
+    ApprovalExpiredError,
+    ApprovalPolicyError,
+    PlanTamperingError,
+    decide_proposed_plan,
     get_agent_run_state,
-    resume_agent_run,
 )
 from schemasense.api.auth import get_current_identity
 from schemasense.api.policy import (
@@ -28,8 +31,8 @@ from schemasense.api.schemas import (
     HumanApprovalActionRequest,
     ProfilingTaskResponse,
 )
-from schemasense.config import resolve_connection_reference
-from schemasense.events import get_event_store
+from schemasense.config import get_platform_config, resolve_connection_reference
+from schemasense.events import CursorExpiredError, get_event_store
 from schemasense.tasks import QueueUnavailableError, TaskDispatcher
 
 logger = logging.getLogger("schemasense.api.routes.agent")
@@ -81,6 +84,56 @@ async def create_agent_run(
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     now = _utc_now_iso()
     idempotency_key = request.parameters.get("idempotency_key")
+    cfg = get_platform_config()
+
+    outbox_id: str | None = None
+    if cfg.platform_db_url:
+        try:
+            from schemasense.db.models import (
+                AgentRunRecord,
+                ConnectionReference,
+                Tenant,
+            )
+            from schemasense.db.session import (
+                apply_tenant_rls_context,
+                get_session_factory,
+            )
+            from schemasense.tasks.fencing import enqueue_outbox_event
+
+            with get_session_factory(pool_role="api")() as session:
+                apply_tenant_rls_context(session, identity.tenant_id)
+                if (
+                    session.get(Tenant, identity.tenant_id) is not None
+                    and session.get(ConnectionReference, request.connection_id)
+                    is not None
+                ):
+                    run_row = AgentRunRecord(
+                        run_id=run_id,
+                        tenant_id=identity.tenant_id,
+                        user_id=identity.user_id,
+                        connection_id=request.connection_id,
+                        prompt=request.prompt,
+                        status="pending",
+                        current_state="receive",
+                        execution_mode=cfg.mode,
+                    )
+                    session.add(run_row)
+                    outbox_row = enqueue_outbox_event(
+                        session,
+                        tenant_id=identity.tenant_id,
+                        aggregate_type="agent_run",
+                        aggregate_id=run_id,
+                        event_type="dispatch_agent_run",
+                        payload={
+                            "run_id": run_id,
+                            "connection_id": request.connection_id,
+                        },
+                        idempotency_key=idempotency_key,
+                    )
+                    outbox_id = outbox_row.id
+                    session.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Transactional outbox staging skipped: %s", exc)
 
     # 2. Dispatch task via Dual-Mode task dispatcher
     try:
@@ -95,10 +148,39 @@ async def create_agent_run(
             idempotency_key=idempotency_key,
         )
     except QueueUnavailableError as exc:
+        if outbox_id and cfg.platform_db_url:
+            try:
+                from schemasense.db.session import (
+                    apply_tenant_rls_context,
+                    get_session_factory,
+                )
+                from schemasense.tasks.fencing import mark_outbox_failed
+
+                with get_session_factory(pool_role="api")() as session:
+                    apply_tenant_rls_context(session, identity.tenant_id)
+                    mark_outbox_failed(session, outbox_id, str(exc))
+                    session.commit()
+            except Exception:  # noqa: BLE001
+                pass
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+
+    if outbox_id and cfg.platform_db_url:
+        try:
+            from schemasense.db.session import (
+                apply_tenant_rls_context,
+                get_session_factory,
+            )
+            from schemasense.tasks.fencing import mark_outbox_published
+
+            with get_session_factory(pool_role="api")() as session:
+                apply_tenant_rls_context(session, identity.tenant_id)
+                mark_outbox_published(session, outbox_id)
+                session.commit()
+        except Exception:  # noqa: BLE001
+            pass
 
     return AgentRunSummaryResponse(
         run_id=run_id,
@@ -149,6 +231,10 @@ async def get_agent_run(
         approval_status=state.approval_status.value,
         approval_gate_reason=state.approval_gate_reason,
         approval_decision_by=state.approval_decision_by,
+        plan_id=state.plan_id,
+        plan_version=state.plan_version,
+        sql_digest=state.sql_digest,
+        fencing_token=state.fencing_token,
         confidence_score=state.confidence_score,
         generated_sql=state.generated_sql,
         tool_results=[r.model_dump() for r in state.tool_results],
@@ -194,12 +280,40 @@ async def submit_approval_decision(
     )
 
     action_enum = ApprovalAction(request.action)
-    resumed_state = resume_agent_run(
-        run_id=run_id,
-        action=action_enum,
-        actor=identity.user_id,
-        reason=request.comment,
-    )
+    if state.plan_id:
+        try:
+            decide_proposed_plan(
+                state.plan_id,
+                action=action_enum.value,
+                reviewer_user_id=identity.user_id,
+                tenant_id=state.tenant_id,
+                comment=request.comment,
+                expected_sql_digest=state.sql_digest,
+                by_run_id=False,
+            )
+        except ApprovalPolicyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=str(exc),
+            ) from exc
+        except ApprovalExpiredError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail=str(exc),
+            ) from exc
+        except PlanTamperingError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(exc),
+            ) from exc
+    elif (
+        get_platform_config().is_advanced_mode and action_enum == ApprovalAction.APPROVE
+    ):
+        if identity.user_id == state.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Enterprise approval policy violation: requester cannot approve their own execution plan.",
+            )
 
     event_store = get_event_store()
     event_store.record_event(
@@ -209,27 +323,26 @@ async def submit_approval_decision(
             "action": request.action,
             "decision_by": identity.user_id,
             "reason": request.comment,
+            "plan_id": state.plan_id,
         },
+        tenant_id=state.tenant_id,
     )
 
-    if resumed_state.is_terminal:
-        if resumed_state.error:
-            event_store.record_event(
-                run_id=run_id,
-                event_type="run_failed",
-                data={"error": resumed_state.error, "run_id": run_id},
-            )
-        else:
-            event_store.record_event(
-                run_id=run_id,
-                event_type="run_completed",
-                data={
-                    "run_id": run_id,
-                    "confidence_score": resumed_state.confidence_score,
-                    "has_deliverable": resumed_state.final_response is not None,
-                },
-            )
-        event_store.close_stream(run_id)
+    try:
+        TaskDispatcher.dispatch_agent_resume(
+            run_id=run_id,
+            tenant_id=state.tenant_id,
+            action=action_enum.value,
+            actor=identity.user_id,
+            reason=request.comment,
+        )
+    except QueueUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    resumed_state = get_agent_run_state(run_id) or state
 
     now = _utc_now_iso()
     return AgentRunDetailResponse(
@@ -244,6 +357,10 @@ async def submit_approval_decision(
         approval_status=resumed_state.approval_status.value,
         approval_gate_reason=resumed_state.approval_gate_reason,
         approval_decision_by=resumed_state.approval_decision_by,
+        plan_id=resumed_state.plan_id,
+        plan_version=resumed_state.plan_version,
+        sql_digest=resumed_state.sql_digest,
+        fencing_token=resumed_state.fencing_token,
         confidence_score=resumed_state.confidence_score,
         generated_sql=resumed_state.generated_sql,
         tool_results=[r.model_dump() for r in resumed_state.tool_results],
@@ -286,12 +403,16 @@ async def stream_agent_events(
     if state is not None:
         run_tenant_id = state.tenant_id
     else:
+        run_tenant_id = event_store.get_run_tenant(run_id)
         existing_events = event_store.get_events(run_id)
-        for ev in existing_events:
-            ev_tenant = ev.data.get("tenant_id") if isinstance(ev.data, dict) else None
-            if ev_tenant:
-                run_tenant_id = str(ev_tenant)
-                break
+        if run_tenant_id is None:
+            for ev in existing_events:
+                ev_tenant = (
+                    ev.data.get("tenant_id") if isinstance(ev.data, dict) else None
+                )
+                if ev_tenant:
+                    run_tenant_id = str(ev_tenant)
+                    break
         if run_tenant_id is None:
             from schemasense.config import get_platform_config
 
@@ -325,8 +446,26 @@ async def stream_agent_events(
         resource_tenant_id=run_tenant_id,
     )
 
+    if since_id > 0 and event_store.is_cursor_expired(run_id, since_id):
+        earliest = event_store.get_earliest_event_id(run_id)
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail=(
+                f"Event cursor {since_id} expired beyond retention window for run '{run_id}'. "
+                f"Earliest available event_id is {earliest}; resync via GET /api/v1/agent/runs/{run_id}."
+            ),
+        )
+
+    try:
+        stream = event_store.subscribe(run_id=run_id, since_id=since_id)
+    except CursorExpiredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail=str(exc),
+        ) from exc
+
     return StreamingResponse(
-        event_store.subscribe(run_id=run_id, since_id=since_id),
+        stream,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

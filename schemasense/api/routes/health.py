@@ -25,7 +25,7 @@ logger = logging.getLogger("schemasense.api.health")
 router = APIRouter(tags=["Health & Diagnostics"])
 
 
-def _evaluate_native_core() -> ComponentHealth:
+def _evaluate_native_core(*, require_native: bool = False) -> ComponentHealth:
     try:
         from schemasense import is_native_core_available
 
@@ -35,12 +35,24 @@ def _evaluate_native_core() -> ComponentHealth:
                 status="available",
                 details="PyO3 Rust acceleration core active.",
             )
+        if require_native:
+            return ComponentHealth(
+                name="native_core",
+                status="unavailable",
+                details="Native Rust SQLGuard core unavailable in strict double-lock mode (fail-closed).",
+            )
         return ComponentHealth(
             name="native_core",
             status="fallback",
             details="Pure-Python fallback operational (native module absent or disabled).",
         )
     except (ImportError, AttributeError, RuntimeError) as exc:
+        if require_native:
+            return ComponentHealth(
+                name="native_core",
+                status="unavailable",
+                details=f"Native Rust core failed in strict mode: {exc}",
+            )
         return ComponentHealth(
             name="native_core",
             status="fallback",
@@ -206,12 +218,16 @@ def readiness_probe() -> JSONResponse:
     PostgreSQL is unreachable or unmigrated, or Redis/Celery brokers fail a live ping.
     """
     cfg = get_platform_config()
-    components: dict[str, ComponentHealth] = {
-        "native_core": _evaluate_native_core(),
-    }
-    is_ready = True
+    from schemasense.sql_guard import SQLGuard
 
-    if cfg.is_simple_mode:
+    strict_native = SQLGuard.is_strict_double_lock_active()
+    native_health = _evaluate_native_core(require_native=strict_native)
+    components: dict[str, ComponentHealth] = {
+        "native_core": native_health,
+    }
+    is_ready = native_health.status != "unavailable"
+
+    if cfg.is_simple_mode and is_ready:
         components["mode_engine"] = ComponentHealth(
             name="mode_engine",
             status="available",
@@ -222,6 +238,14 @@ def readiness_probe() -> JSONResponse:
         )
         return JSONResponse(
             status_code=status.HTTP_200_OK, content=payload.model_dump()
+        )
+    if cfg.is_simple_mode and not is_ready:
+        payload = ReadinessResponse(
+            status="not_ready", mode=cfg.mode, components=components
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=payload.model_dump(),
         )
 
     # Advanced Mode: validate required settings first

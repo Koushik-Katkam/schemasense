@@ -14,8 +14,10 @@ from typing import Any
 from schemasense.config import get_platform_config
 from schemasense.tasks.celery_app import is_celery_available
 from schemasense.tasks.tasks import (
+    execute_agent_resume_task,
     execute_agent_run_task,
     execute_profiling_task,
+    resume_agent_lifecycle_core,
     run_agent_lifecycle_core,
     run_profiling_core,
 )
@@ -89,6 +91,47 @@ class TaskDispatcher:
             # NEVER silently downgrade in Advanced Mode
             raise QueueUnavailableError(
                 f"Distributed task queue outage: Failed to enqueue agent run: {e}"
+            ) from e
+
+    @staticmethod
+    def dispatch_agent_resume(
+        run_id: str,
+        tenant_id: str,
+        action: str,
+        actor: str,
+        reason: str | None = None,
+    ) -> str:
+        """Resumes a gated agent run synchronously in Simple Mode or via Celery in Advanced Mode."""
+        cfg = get_platform_config()
+
+        if cfg.is_simple_mode:
+            resume_agent_lifecycle_core(
+                run_id=run_id,
+                tenant_id=tenant_id,
+                action=action,
+                actor=actor,
+                reason=reason,
+            )
+            return run_id
+
+        if not is_celery_available() or execute_agent_resume_task is None:
+            raise QueueUnavailableError(
+                "Celery task queue is not available in Advanced Mode for agent resume."
+            )
+
+        try:
+            async_result = execute_agent_resume_task.delay(
+                run_id=run_id,
+                tenant_id=tenant_id,
+                action=action,
+                actor=actor,
+                reason=reason,
+            )
+            return str(async_result.id)
+        except Exception as e:
+            logger.exception("Failed to enqueue agent resume task: %s", e)
+            raise QueueUnavailableError(
+                f"Distributed task queue outage: Failed to enqueue agent resume: {e}"
             ) from e
 
     @staticmethod

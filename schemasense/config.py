@@ -328,6 +328,23 @@ class PlatformConfig:
                 errors.append(
                     "SCHEMASENSE_CONNECTION_ENCRYPTION_KEY must be configured in production."
                 )
+
+            from schemasense import is_native_core_available
+            from schemasense.sql_guard import SQLGuard
+
+            if (
+                self.strict_startup or SQLGuard.is_strict_double_lock_active()
+            ) and not is_native_core_available():
+                errors.append(
+                    "Native Rust core (schemasense_core) is unavailable in strict double-lock production mode."
+                )
+        elif os.getenv("SCHEMASENSE_REQUIRE_NATIVE_CORE") == "1":
+            from schemasense import is_native_core_available
+
+            if not is_native_core_available():
+                errors.append(
+                    "Native Rust core (schemasense_core) is required by SCHEMASENSE_REQUIRE_NATIVE_CORE=1."
+                )
         return errors
 
     def enforce_startup_invariants(self) -> None:

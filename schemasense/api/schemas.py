@@ -134,6 +134,10 @@ class AgentRunDetailResponse(BaseModel):
     approval_status: str = "none"
     approval_gate_reason: str | None = None
     approval_decision_by: str | None = None
+    plan_id: str | None = None
+    plan_version: int = 0
+    sql_digest: str | None = None
+    fencing_token: int = 0
     confidence_score: float = 1.0
     generated_sql: str | None = None
     tool_results: list[dict[str, Any]] = Field(default_factory=list)

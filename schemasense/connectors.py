@@ -13,7 +13,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import Engine, create_engine, select, text
+from sqlalchemy import Engine, create_engine, event, select, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,7 @@ from schemasense.secrets import (
     SecretResolutionError,
     decrypt_connection_uri,
     encrypt_connection_uri,
+    reencrypt_connection_uri,
     resolve_vault_pointer,
 )
 
@@ -123,6 +124,41 @@ def _record_audit_event(
     )
 
 
+def _attach_dial_time_egress_guard(
+    engine: Engine,
+    *,
+    canonical_dialect: str,
+    target_host: str,
+    target_port: int,
+    ssl_mode: str,
+) -> None:
+    """Re-validates DNS & pins verified IP inside SQLAlchemy ``do_connect`` on every socket dial.
+
+    Eliminates TOCTOU DNS rebinding even for long-lived pooled engines.
+    """
+    if canonical_dialect not in ("postgresql", "mysql"):
+        return
+
+    @event.listens_for(engine, "do_connect")
+    def _verify_peer_before_dial(dialect, conn_rec, cargs, cparams):  # noqa: ARG001
+        cfg = get_platform_config()
+        _, verified_ips = validate_connection_egress(
+            canonical_dialect,
+            host=target_host,
+            port=target_port,
+            ssl_mode=ssl_mode,
+            allowed_dialects=cfg.allowed_db_dialects,
+            allowed_hosts=cfg.allowed_db_hosts,
+            require_tls_remote=cfg.require_tls_for_remote_db,
+            resolve_dns=True,
+        )
+        if verified_ips:
+            if canonical_dialect == "postgresql":
+                cparams["hostaddr"] = verified_ips[0]
+            elif canonical_dialect == "mysql":
+                cparams["host"] = verified_ips[0]
+
+
 def _build_runtime_engine(
     uri: str,
     *,
@@ -135,11 +171,13 @@ def _build_runtime_engine(
     cfg = get_platform_config()
     parsed = make_url(uri)
     canonical_dialect, dialect_label = _normalize_dialect(parsed.drivername)
+    eff_host = parsed.host or ""
+    eff_port = parsed.port or (5432 if canonical_dialect == "postgresql" else 3306)
 
     clean_host, verified_ips = validate_connection_egress(
         canonical_dialect,
-        host=parsed.host or "",
-        port=parsed.port or (5432 if canonical_dialect == "postgresql" else 3306),
+        host=eff_host,
+        port=eff_port,
         ssl_mode=ssl_mode,
         allowed_dialects=cfg.allowed_db_dialects,
         allowed_hosts=cfg.allowed_db_hosts,
@@ -193,6 +231,13 @@ def _build_runtime_engine(
                 connect_args["ssl"] = ssl_opts
 
     engine = create_engine(parsed, connect_args=connect_args, **pool_kwargs)
+    _attach_dial_time_egress_guard(
+        engine,
+        canonical_dialect=canonical_dialect,
+        target_host=clean_host or eff_host,
+        target_port=eff_port,
+        ssl_mode=ssl_mode,
+    )
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
@@ -468,6 +513,39 @@ def rotate_connection_credentials(
     )
     session.flush()
     return record
+
+
+def rotate_tenant_encryption_keys(
+    session: Session,
+    *,
+    tenant_id: str | None = None,
+    actor_user_id: str = "system",
+) -> int:
+    """Re-encrypts stored ``ConnectionReference.encrypted_uri`` ciphertexts with the primary key."""
+    stmt = select(ConnectionReference).where(
+        ConnectionReference.vault_pointer.is_(None),
+        ConnectionReference.is_active.is_(True),
+    )
+    if tenant_id:
+        stmt = stmt.where(ConnectionReference.tenant_id == tenant_id)
+    records = list(session.scalars(stmt).all())
+    rotated_count = 0
+    for rec in records:
+        if rec.encrypted_uri.startswith("vault-ref:"):
+            continue
+        rec.encrypted_uri = reencrypt_connection_uri(rec.encrypted_uri)
+        rec.key_version += 1
+        clear_worker_engine_cache(rec.id)
+        _record_audit_event(
+            session,
+            tenant_id=rec.tenant_id,
+            user_id=actor_user_id,
+            action="connection.envelope_rotated",
+            details={"connection_id": rec.id, "key_version": rec.key_version},
+        )
+        rotated_count += 1
+    session.flush()
+    return rotated_count
 
 
 def revoke_connection(
