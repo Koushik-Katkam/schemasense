@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "003_stage1_reliability_fencing_rls"
+revision = "003_stage1_fencing_rls"
 down_revision = "002_identity_and_connectors"
 branch_labels = None
 depends_on = None
