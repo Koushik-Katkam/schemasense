@@ -7,7 +7,7 @@
         {
           "comment": "implicit dist url",
           "type": "distribution",
-          "url": "https://pypi.org/simple/PyJWT/"
+          "url": "https://pypi.org/simple/pyjwt/"
         }
       ],
       "name": "PyJWT",
@@ -47,7 +47,7 @@
     },
     {
       "bom-ref": "requirements-L44",
-      "description": "requirements line 44: cryptography==51.0.0",
+      "description": "requirements line 44: cryptography==51.0.1",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -56,13 +56,13 @@
         }
       ],
       "name": "cryptography",
-      "purl": "pkg:pypi/cryptography@51.0.0",
+      "purl": "pkg:pypi/cryptography@51.0.1",
       "type": "library",
-      "version": "51.0.0"
+      "version": "51.0.1"
     },
     {
       "bom-ref": "requirements-L31",
-      "description": "requirements line 31: cyclonedx-bom==9.0.0",
+      "description": "requirements line 31: cyclonedx-bom==9.0.2",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -71,9 +71,9 @@
         }
       ],
       "name": "cyclonedx-bom",
-      "purl": "pkg:pypi/cyclonedx-bom@9.0.0",
+      "purl": "pkg:pypi/cyclonedx-bom@9.0.2",
       "type": "library",
-      "version": "9.0.0"
+      "version": "9.0.2"
     },
     {
       "bom-ref": "requirements-L32",
@@ -92,7 +92,7 @@
     },
     {
       "bom-ref": "requirements-L35",
-      "description": "requirements line 35: fastapi==0.162.5",
+      "description": "requirements line 35: fastapi==0.165.1",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -101,9 +101,9 @@
         }
       ],
       "name": "fastapi",
-      "purl": "pkg:pypi/fastapi@0.162.5",
+      "purl": "pkg:pypi/fastapi@0.165.1",
       "type": "library",
-      "version": "0.162.5"
+      "version": "0.165.1"
     },
     {
       "bom-ref": "requirements-L9",
@@ -122,7 +122,7 @@
     },
     {
       "bom-ref": "requirements-L11",
-      "description": "requirements line 11: google-genai==2.33.0",
+      "description": "requirements line 11: google-genai==3.7.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -131,9 +131,9 @@
         }
       ],
       "name": "google-genai",
-      "purl": "pkg:pypi/google-genai@2.33.0",
+      "purl": "pkg:pypi/google-genai@3.7.0",
       "type": "library",
-      "version": "2.33.0"
+      "version": "3.7.0"
     },
     {
       "bom-ref": "requirements-L19",
@@ -152,7 +152,7 @@
     },
     {
       "bom-ref": "requirements-L33",
-      "description": "requirements line 33: hypothesis==6.170.27",
+      "description": "requirements line 33: hypothesis==6.170.28",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -161,13 +161,13 @@
         }
       ],
       "name": "hypothesis",
-      "purl": "pkg:pypi/hypothesis@6.170.27",
+      "purl": "pkg:pypi/hypothesis@6.170.28",
       "type": "library",
-      "version": "6.170.27"
+      "version": "6.170.28"
     },
     {
       "bom-ref": "requirements-L40",
-      "description": "requirements line 40: langchain-core==1.7.7",
+      "description": "requirements line 40: langchain-core==1.9.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -176,13 +176,13 @@
         }
       ],
       "name": "langchain-core",
-      "purl": "pkg:pypi/langchain-core@1.7.7",
+      "purl": "pkg:pypi/langchain-core@1.9.0",
       "type": "library",
-      "version": "1.7.7"
+      "version": "1.9.0"
     },
     {
       "bom-ref": "requirements-L39",
-      "description": "requirements line 39: langgraph==1.2.24",
+      "description": "requirements line 39: langgraph==1.2.25",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -191,9 +191,9 @@
         }
       ],
       "name": "langgraph",
-      "purl": "pkg:pypi/langgraph@1.2.24",
+      "purl": "pkg:pypi/langgraph@1.2.25",
       "type": "library",
-      "version": "1.2.24"
+      "version": "1.2.25"
     },
     {
       "bom-ref": "requirements-L26",
@@ -437,7 +437,7 @@
     },
     {
       "bom-ref": "requirements-L42",
-      "description": "requirements line 42: redis==8.1.0",
+      "description": "requirements line 42: redis==8.2.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -446,9 +446,9 @@
         }
       ],
       "name": "redis",
-      "purl": "pkg:pypi/redis@8.1.0",
+      "purl": "pkg:pypi/redis@8.2.0",
       "type": "library",
-      "version": "8.1.0"
+      "version": "8.2.0"
     },
     {
       "bom-ref": "requirements-L29",
@@ -497,7 +497,7 @@
     },
     {
       "bom-ref": "requirements-L15",
-      "description": "requirements line 15: sqlglot==30.35.0",
+      "description": "requirements line 15: sqlglot==30.37.0",
       "externalReferences": [
         {
           "comment": "implicit dist url",
@@ -506,9 +506,9 @@
         }
       ],
       "name": "sqlglot",
-      "purl": "pkg:pypi/sqlglot@30.35.0",
+      "purl": "pkg:pypi/sqlglot@30.37.0",
       "type": "library",
-      "version": "30.35.0"
+      "version": "30.37.0"
     },
     {
       "bom-ref": "requirements-L37",
@@ -706,7 +706,7 @@
     }
   ],
   "metadata": {
-    "timestamp": "2026-12-03T17:14:07.117740+00:00",
+    "timestamp": "2026-12-11T11:16:36.666066+00:00",
     "tools": {
       "components": [
         {
@@ -756,7 +756,7 @@
           ],
           "name": "cyclonedx-py",
           "type": "application",
-          "version": "7.5.0"
+          "version": "9.0.2"
         },
         {
           "description": "Python library for CycloneDX",
@@ -810,7 +810,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:1c3ed467-1187-4e36-a106-deae7c447c61",
+  "serialNumber": "urn:uuid:73ffc1bf-8aa4-433d-aa9c-efc59120382d",
   "version": 1,
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
