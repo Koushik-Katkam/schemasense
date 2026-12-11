@@ -2,10 +2,10 @@
 # ==============================================================================
 # Stage 1: Build Native Rust Core (schemasense-core PyO3 ABI3 Wheel)
 # ==============================================================================
-FROM rust:1-slim-bookworm AS rust-builder
+FROM rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust-builder
 WORKDIR /build
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     python3-venv \
@@ -25,7 +25,7 @@ RUN /opt/maturin/bin/maturin build --release --manifest-path crates/schemasense_
 # ==============================================================================
 # Stage 2: Build Root Python Wheel (schemasense + packaged migrations)
 # ==============================================================================
-FROM python:3.12-slim-bookworm AS python-builder
+FROM python:3.14.11-slim-trixie@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS python-builder
 WORKDIR /build
 
 COPY constraints.txt ./
@@ -39,7 +39,7 @@ RUN pip wheel --no-cache-dir --no-deps --wheel-dir /build/dist .
 # ==============================================================================
 # Stage 3: Production Hardened Multi-Role Runtime Container
 # ==============================================================================
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.14.11-slim-trixie@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS runtime
 
 LABEL maintainer="Katkam Koushik <koushikkatkam@gmail.com>" \
       org.opencontainers.image.title="SchemaSense 3.0" \
@@ -51,8 +51,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/home/schemasense/.local/bin:${PATH}" \
     SCHEMASENSE_MODE="advanced"
 
-# Install minimal runtime libraries (curl for container health probes, libpq for PostgreSQL)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install minimal runtime libraries and apply Debian security upgrades
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     curl \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
