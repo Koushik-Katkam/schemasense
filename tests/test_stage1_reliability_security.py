@@ -5,6 +5,7 @@ AI Default-Deny Egress, Redis Principal Rate Limiting, and Restricted /metrics.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -469,8 +470,7 @@ def test_tools_enforce_allowed_tables_and_connection_dialect() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_sse_canary_redaction_and_410_expired_cursor() -> None:
+def test_sse_canary_redaction_and_410_expired_cursor() -> None:
     """Proves zero secret leakage in SSE frames and HTTP 410 on expired Last-Event-ID."""
     cfg = PlatformConfig(mode="simple", jwt_secret_key="canary-jwt-secret-key-xyz")
     set_platform_config(cfg)
@@ -510,8 +510,11 @@ async def test_sse_canary_redaction_and_410_expired_cursor() -> None:
     )
     assert expired_resp.status_code == 410
 
-    with pytest.raises(CursorExpiredError):
+    async def _check_sub() -> None:
         await store.subscribe("run_sse_410", since_id=1).__anext__()
+
+    with pytest.raises(CursorExpiredError):
+        asyncio.run(_check_sub())
 
 
 @pytest.mark.unit
@@ -703,10 +706,7 @@ def test_ai_default_deny_egress_policy_and_pdf_page_cap() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_redis_rate_limiter_spoofed_header_ignored_and_metrics_restricted() -> (
-    None
-):
+def test_redis_rate_limiter_spoofed_header_ignored_and_metrics_restricted() -> None:
     """Proves Redis Lua limiter, untrusted X-Tenant-ID rejection, label normalization, and /metrics auth."""
 
     class _FakeRedis:
@@ -797,7 +797,7 @@ async def test_redis_rate_limiter_spoofed_header_ignored_and_metrics_restricted(
     }
     req = Request(scope)
     with pytest.raises(Exception, match="restricted"):
-        await _authorize_metrics_request(req)
+        asyncio.run(_authorize_metrics_request(req))
 
 
 @pytest.mark.unit
