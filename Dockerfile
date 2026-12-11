@@ -25,7 +25,7 @@ RUN /opt/maturin/bin/maturin build --release --manifest-path crates/schemasense_
 # ==============================================================================
 # Stage 2: Build Root Python Wheel (schemasense + packaged migrations)
 # ==============================================================================
-FROM python:3.12-slim-bookworm AS python-builder
+FROM python:3.15.3-slim-bookworm AS python-builder
 WORKDIR /build
 
 COPY constraints.txt ./
@@ -39,7 +39,7 @@ RUN pip wheel --no-cache-dir --no-deps --wheel-dir /build/dist .
 # ==============================================================================
 # Stage 3: Production Hardened Multi-Role Runtime Container
 # ==============================================================================
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15.3-slim-bookworm AS runtime
 
 LABEL maintainer="Katkam Koushik <koushikkatkam@gmail.com>" \
       org.opencontainers.image.title="SchemaSense 3.0" \
