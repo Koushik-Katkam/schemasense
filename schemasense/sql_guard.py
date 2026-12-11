@@ -143,6 +143,30 @@ class SQLGuard:
     ENFORCE_DOUBLE_LOCK: ClassVar[bool] = False
 
     @classmethod
+    def is_strict_double_lock_active(cls) -> bool:
+        """Returns True when fail-closed Rust + Python SQLGuard enforcement is active."""
+        if (
+            cls.ENFORCE_DOUBLE_LOCK
+            or os.environ.get("SCHEMASENSE_SQLGUARD_DOUBLE_LOCK") == "1"
+            or os.environ.get("SCHEMASENSE_REQUIRE_NATIVE_CORE") == "1"
+        ):
+            return True
+        try:
+            from schemasense.auth import is_production_environment
+            from schemasense.config import get_platform_config
+
+            cfg = get_platform_config()
+            if (
+                cfg.is_advanced_mode
+                and cfg.strict_startup
+                and is_production_environment()
+            ):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        return False
+
+    @classmethod
     def normalize_dialect(cls, dialect: str) -> str:
         clean = (dialect or "").strip().lower()
         return DIALECT_MAPPING.get(clean, "postgres")
@@ -214,10 +238,7 @@ class SQLGuard:
     ) -> ValidationResult:
         from schemasense import is_native_core_available
 
-        double_lock = (
-            cls.ENFORCE_DOUBLE_LOCK
-            or os.environ.get("SCHEMASENSE_SQLGUARD_DOUBLE_LOCK") == "1"
-        )
+        double_lock = cls.is_strict_double_lock_active()
 
         if not is_native_core_available():
             if double_lock:

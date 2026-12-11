@@ -294,8 +294,36 @@ class SchemaSenseAIAgent:
         business_rules_context: str = "",
         dialect: str = "postgres",
         allowed_tables: set[str] | Sequence[str] | None = None,
+        tenant_id: str | None = None,
     ) -> SQLAgentResponse:
         """Generates a validated structured response using the underlying backend and Pydantic."""
+        if tenant_id:
+            from schemasense.ai_policy import (
+                AiEgressCategory,
+                authorize_ai_egress,
+                redact_prompt_identifiers,
+            )
+
+            categories: list[AiEgressCategory] = []
+            if schema_context and schema_context.strip():
+                categories.append(AiEgressCategory.SCHEMA_METADATA)
+            if business_rules_context and business_rules_context.strip():
+                categories.append(AiEgressCategory.RULE_DOCUMENTS)
+            policy = authorize_ai_egress(
+                tenant_id,
+                provider=self.backend_type,
+                categories=categories or [AiEgressCategory.SCHEMA_METADATA],
+            )
+            if policy.redact_identifiers:
+                tbl_list = list(allowed_tables) if allowed_tables else None
+                schema_context = redact_prompt_identifiers(
+                    schema_context, table_names=tbl_list
+                )
+                business_rules_context = redact_prompt_identifiers(
+                    business_rules_context, table_names=tbl_list
+                )
+                prompt = redact_prompt_identifiers(prompt, table_names=tbl_list)
+
         if not self.backend.is_available():
             info = self.backend.get_info()
             if info.is_local:
@@ -376,8 +404,33 @@ class SchemaSenseAIAgent:
         business_rules_context: str = "",
         dialect: str = "postgres",
         history: list[dict[str, Any]] | None = None,
+        tenant_id: str | None = None,
     ) -> Generator[str, None, None]:
         """Streams text chunks using the underlying inference backend."""
+        if tenant_id:
+            from schemasense.ai_policy import (
+                AiEgressCategory,
+                authorize_ai_egress,
+                redact_prompt_identifiers,
+            )
+
+            categories: list[AiEgressCategory] = []
+            if schema_context and schema_context.strip():
+                categories.append(AiEgressCategory.SCHEMA_METADATA)
+            if business_rules_context and business_rules_context.strip():
+                categories.append(AiEgressCategory.RULE_DOCUMENTS)
+            policy = authorize_ai_egress(
+                tenant_id,
+                provider=self.backend_type,
+                categories=categories or [AiEgressCategory.SCHEMA_METADATA],
+            )
+            if policy.redact_identifiers:
+                schema_context = redact_prompt_identifiers(schema_context)
+                business_rules_context = redact_prompt_identifiers(
+                    business_rules_context
+                )
+                prompt = redact_prompt_identifiers(prompt)
+
         if not self.backend.is_available():
             info = self.backend.get_info()
             if info.is_local:

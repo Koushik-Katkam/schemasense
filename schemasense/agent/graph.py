@@ -102,8 +102,21 @@ def node_plan(state: AgentState) -> dict[str, Any]:
 def node_select_tools(state: AgentState) -> dict[str, Any]:
     """State 4: SELECT_TOOLS — Materialize typed tool invocation requests."""
     from schemasense.agent.state import ToolInvocationRequest
+    from schemasense.agent.tools import get_connection_engine
+    from schemasense.sql_guard import SQLGuard
 
     state.record_transition(AgentExecutionState.SELECT_TOOLS)
+
+    ctx_allowed = list(
+        state.allowed_tables or state.context.get("allowed_tables") or []
+    )
+    detected_dialect = state.context.get("dialect")
+    if not detected_dialect:
+        eng = get_connection_engine(state.connection_id, tenant_id=state.tenant_id)
+        if eng is not None:
+            detected_dialect = SQLGuard.normalize_dialect(eng.dialect.name)
+        else:
+            detected_dialect = "postgres"
 
     tool_requests: list[ToolInvocationRequest] = []
     for step in state.plan:
@@ -112,17 +125,21 @@ def node_select_tools(state: AgentState) -> dict[str, Any]:
             # Build tool-specific invocation parameters
             params: dict[str, Any] = {}
             if step == "validate_sql" or step == "execute_query":
-                # Check if SQL was provided in context or goal
                 sql_candidate = state.context.get("sql") or (
                     state.goal if "select" in state.goal.lower() else "SELECT 1;"
                 )
                 params["sql_query"] = sql_candidate
-                params["dialect"] = state.context.get("dialect", "sqlite")
+                params["dialect"] = detected_dialect
+                if ctx_allowed:
+                    params["allowed_tables"] = ctx_allowed
             elif step == "scan_pii":
                 params["samples"] = state.context.get("samples", ["test@example.com"])
             elif step == "profile_column":
                 params["table_name"] = state.context.get("table_name", "users")
                 params["column_name"] = state.context.get("column_name", "id")
+                params["dialect"] = detected_dialect
+                if ctx_allowed:
+                    params["allowed_tables"] = ctx_allowed
 
             tool_requests.append(
                 ToolInvocationRequest(
@@ -143,6 +160,7 @@ def node_select_tools(state: AgentState) -> dict[str, Any]:
         "state_history": list(state.state_history),
         "selected_tools": selected_names,
         "tool_requests": tool_requests,
+        "allowed_tables": ctx_allowed,
         "audit_events": list(state.audit_events),
     }
 
@@ -221,23 +239,29 @@ def node_validate_preconditions(state: AgentState) -> dict[str, Any]:
 
 
 def node_score_confidence(state: AgentState) -> dict[str, Any]:
-    """State 7: SCORE_CONFIDENCE — Evaluate risk and determine human approval requirement."""
+    """State 7: SCORE_CONFIDENCE — Evaluate risk, persist ProposedPlan, and gate approval."""
+    from schemasense.agent.plans import (
+        DEFAULT_APPROVAL_TTL_SECONDS,
+        create_proposed_plan,
+    )
+
     state.record_transition(AgentExecutionState.SCORE_CONFIDENCE)
 
-    # Calculate confidence score heuristic
     has_high_risk = any(r.is_high_risk for r in state.tool_requests)
     base_confidence = 0.95 if not has_high_risk else 0.75
 
-    # Any confidence factor overrides from context
     confidence_factors = {"base_heuristic": base_confidence}
     if state.context.get("force_low_confidence"):
         base_confidence = 0.5
         confidence_factors["forced_low"] = 0.5
 
-    # Gating rule: High risk OR confidence < 0.8 requires human approval
     requires_approval = has_high_risk or base_confidence < 0.8
     gate_reason = None
     approval_status = state.approval_status
+    plan_id = state.plan_id
+    plan_version = state.plan_version
+    sql_digest = state.sql_digest
+    approval_expires_at = state.approval_expires_at
 
     if requires_approval:
         gate_reason = (
@@ -246,6 +270,45 @@ def node_score_confidence(state: AgentState) -> dict[str, Any]:
             else "Pre-execution human approval required due to low confidence score (< 0.80)."
         )
         approval_status = ApprovalStatus.PENDING
+        sql_reqs = [
+            r
+            for r in state.tool_requests
+            if r.tool_name in ("execute_query", "validate_sql")
+        ]
+        plan_sql = (
+            sql_reqs[0].parameters.get("sql_query", "")
+            if sql_reqs
+            else (state.generated_sql or state.goal)
+        )
+        plan_dialect = (
+            sql_reqs[0].parameters.get("dialect", "postgres")
+            if sql_reqs
+            else state.context.get("dialect", "postgres")
+        )
+        plan_allowed = list(
+            state.allowed_tables or state.context.get("allowed_tables") or []
+        )
+        ttl_sec = int(
+            state.context.get("approval_ttl_seconds", DEFAULT_APPROVAL_TTL_SECONDS)
+        )
+        plan_version = max(1, int(state.plan_version or 0) + 1)
+        plan = create_proposed_plan(
+            tenant_id=state.tenant_id,
+            connection_id=state.connection_id,
+            requester_user_id=state.user_id,
+            sql_text=plan_sql,
+            dialect=plan_dialect,
+            allowed_tables=plan_allowed,
+            target_tables=state.target_tables,
+            run_id=state.run_id,
+            plan_version=plan_version,
+            ttl_seconds=ttl_sec,
+            gate_reason=gate_reason,
+            fencing_token=state.fencing_token,
+        )
+        plan_id = plan["id"]
+        sql_digest = plan["sql_digest"]
+        approval_expires_at = plan["expires_at"]
 
     state.record_audit(
         state=AgentExecutionState.SCORE_CONFIDENCE.value,
@@ -254,6 +317,8 @@ def node_score_confidence(state: AgentState) -> dict[str, Any]:
             "confidence_score": base_confidence,
             "requires_approval": requires_approval,
             "gate_reason": gate_reason,
+            "plan_id": plan_id,
+            "plan_version": plan_version,
         },
     )
 
@@ -266,23 +331,84 @@ def node_score_confidence(state: AgentState) -> dict[str, Any]:
         "approval_gate_reason": gate_reason,
         "approval_status": approval_status,
         "approval_requested_at": _utc_now_iso() if requires_approval else None,
+        "plan_id": plan_id,
+        "plan_version": plan_version,
+        "sql_digest": sql_digest,
+        "approval_expires_at": approval_expires_at,
         "audit_events": list(state.audit_events),
     }
 
 
 def node_human_approval(state: AgentState) -> dict[str, Any]:
-    """State 8: HUMAN_APPROVAL — Pre-execution human approval decision processor."""
+    """State 8: HUMAN_APPROVAL — Plan-bound approval & anti-tampering gate processor."""
+    from schemasense.agent.plans import (
+        ApprovalExpiredError,
+        ApprovalPolicyError,
+        PlanTamperingError,
+        verify_plan_for_execution,
+    )
+
     state.record_transition(AgentExecutionState.HUMAN_APPROVAL)
 
     status = state.approval_status
 
     if status == ApprovalStatus.APPROVED:
+        if state.plan_id:
+            sql_reqs = [
+                r
+                for r in state.tool_requests
+                if r.tool_name in ("execute_query", "validate_sql")
+            ]
+            plan_sql = (
+                sql_reqs[0].parameters.get("sql_query", "")
+                if sql_reqs
+                else (state.generated_sql or state.goal)
+            )
+            plan_dialect = (
+                sql_reqs[0].parameters.get("dialect", "postgres")
+                if sql_reqs
+                else state.context.get("dialect", "postgres")
+            )
+            try:
+                verify_plan_for_execution(
+                    state.plan_id,
+                    sql_text=plan_sql,
+                    dialect=plan_dialect,
+                    allowed_tables=list(
+                        state.allowed_tables
+                        or state.context.get("allowed_tables")
+                        or []
+                    ),
+                    requester_user_id=state.user_id,
+                    tenant_id=state.tenant_id,
+                )
+            except (
+                ApprovalPolicyError,
+                ApprovalExpiredError,
+                PlanTamperingError,
+                KeyError,
+            ) as exc:
+                err_msg = f"Plan verification rejected execution: {exc}"
+                state.record_audit(
+                    state=AgentExecutionState.HUMAN_APPROVAL.value,
+                    event="Plan integrity check FAILED",
+                    details={"plan_id": state.plan_id, "error": err_msg},
+                )
+                return {
+                    "current_state": AgentExecutionState.HUMAN_APPROVAL,
+                    "state_history": list(state.state_history),
+                    "error": err_msg,
+                    "is_terminal": True,
+                    "audit_events": list(state.audit_events),
+                }
+
         state.record_audit(
             state=AgentExecutionState.HUMAN_APPROVAL.value,
             event="Human approval GRANTED",
             details={
                 "decided_by": state.approval_decision_by or "reviewer",
                 "reason": state.approval_reason,
+                "plan_id": state.plan_id,
             },
         )
         return {
@@ -304,6 +430,7 @@ def node_human_approval(state: AgentState) -> dict[str, Any]:
         details={
             "status": status.value,
             "reason": state.approval_reason,
+            "plan_id": state.plan_id,
         },
     )
     return {
@@ -324,6 +451,9 @@ def node_execute(state: AgentState) -> dict[str, Any]:
         user_id=state.user_id,
         user_roles=state.user_roles,
         connection_id=state.connection_id,
+        allowed_tables=list(
+            state.allowed_tables or state.context.get("allowed_tables") or []
+        ),
     )
 
     results = []

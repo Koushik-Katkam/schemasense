@@ -199,3 +199,38 @@ def get_tracer(service_name: str = "schemasense") -> Any:
     if _HAS_OTEL and otel_trace is not None:
         return otel_trace.get_tracer(service_name)
     return None
+
+
+def configure_otel_exporter(
+    endpoint: str | None = None,
+    *,
+    service_name: str = "schemasense",
+) -> bool:
+    """Configures OpenTelemetry OTLP span exporter when SDK/exporter packages & endpoint exist."""
+    import os
+
+    target_endpoint = endpoint or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    if not target_endpoint or not _HAS_OTEL or otel_trace is None:
+        return False
+
+    try:
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import (  # type: ignore[import-not-found]
+            OTLPSpanExporter,
+        )
+        from opentelemetry.sdk.resources import Resource  # type: ignore[import-not-found]
+        from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-not-found]
+        from opentelemetry.sdk.trace.export import (  # type: ignore[import-not-found]
+            BatchSpanProcessor,
+        )
+
+        provider = TracerProvider(
+            resource=Resource.create({"service.name": service_name})
+        )
+        exporter = OTLPSpanExporter(endpoint=target_endpoint)
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+        otel_trace.set_tracer_provider(provider)
+        return True
+    except ImportError:
+        return False
+    except Exception:  # noqa: BLE001
+        return False

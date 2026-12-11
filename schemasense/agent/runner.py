@@ -13,6 +13,11 @@ from langgraph.graph.state import CompiledStateGraph
 from schemasense.agent.checkpointer import get_checkpointer
 from schemasense.agent.graph import create_agent_graph
 from schemasense.agent.lifecycle import ApprovalAction, ApprovalStatus
+from schemasense.agent.plans import (
+    clear_memory_plans,
+    decide_proposed_plan,
+    get_proposed_plan,
+)
 from schemasense.agent.state import AgentState
 
 logger = logging.getLogger("schemasense.agent.runner")
@@ -27,10 +32,26 @@ def reset_agent_runner() -> None:
     global _GLOBAL_CHECKPOINTER, _GLOBAL_GRAPH
     _GLOBAL_CHECKPOINTER = get_checkpointer("memory")
     _GLOBAL_GRAPH = create_agent_graph(_GLOBAL_CHECKPOINTER)
+    clear_memory_plans()
+    try:
+        from schemasense.tasks.fencing import clear_memory_fencing_tokens
+
+        clear_memory_fencing_tokens()
+    except ImportError:
+        pass
 
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _build_runnable_config(
+    run_id: str, fencing_token: int | None = None
+) -> RunnableConfig:
+    configurable: dict[str, Any] = {"thread_id": run_id}
+    if fencing_token is not None and fencing_token > 0:
+        configurable["fencing_token"] = int(fencing_token)
+    return {"configurable": configurable}
 
 
 def start_agent_run(
@@ -42,7 +63,7 @@ def start_agent_run(
     Runs until completion or until paused before HUMAN_APPROVAL gate.
     """
     active_graph = graph or _GLOBAL_GRAPH
-    config: RunnableConfig = {"configurable": {"thread_id": initial_state.run_id}}
+    config = _build_runnable_config(initial_state.run_id, initial_state.fencing_token)
 
     # Invoke graph with the initial state
     active_graph.invoke(initial_state, config=config)
@@ -61,21 +82,39 @@ def resume_agent_run(
     actor: str = "reviewer",
     reason: str | None = None,
     graph: CompiledStateGraph | None = None,
+    fencing_token: int | None = None,
 ) -> AgentState:
     """Resumes a paused agent execution run after human approval decision.
 
     Supported actions:
-    - APPROVE: Proceed to tool execution.
+    - APPROVE: Enforce plan-bound checks & proceed to tool execution.
     - REJECT: Terminate and record audit rejection.
     - EXPIRE: Terminate due to approval timeout.
     - CANCEL: Terminate due to caller cancellation.
     """
     active_graph = graph or _GLOBAL_GRAPH
-    config: RunnableConfig = {"configurable": {"thread_id": run_id}}
+    config = _build_runnable_config(run_id, fencing_token)
 
-    # Normalize action
     action_str = action.value if isinstance(action, ApprovalAction) else str(action)
     action_enum = ApprovalAction(action_str)
+
+    current_state = get_agent_run_state(run_id, graph=active_graph)
+    if current_state is not None and current_state.plan_id:
+        plan = get_proposed_plan(
+            current_state.plan_id,
+            by_run_id=False,
+            tenant_id=current_state.tenant_id,
+        )
+        if plan is not None and plan.get("approval_status") == "pending":
+            decide_proposed_plan(
+                current_state.plan_id,
+                action=action_enum.value,
+                reviewer_user_id=actor,
+                tenant_id=current_state.tenant_id,
+                comment=reason,
+                expected_sql_digest=current_state.sql_digest,
+                by_run_id=False,
+            )
 
     status_map = {
         ApprovalAction.APPROVE: ApprovalStatus.APPROVED,
@@ -92,6 +131,8 @@ def resume_agent_run(
         "approval_decided_at": _utc_now_iso(),
         "approval_reason": reason,
     }
+    if fencing_token is not None and fencing_token > 0:
+        update_payload["fencing_token"] = int(fencing_token)
     active_graph.update_state(config, update_payload)
 
     # Resume graph execution

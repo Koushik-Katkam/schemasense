@@ -7,8 +7,43 @@ privacy-preserving telemetry by forbidding raw SQL and secrets in metric labels
 
 from __future__ import annotations
 
+import re
 import threading
 from typing import Any, Sequence
+
+from schemasense.telemetry import redact_sensitive_string
+
+_UUID_OR_ID_RE = re.compile(
+    r"/("
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    r"|(?:run|conn|job|plan|usr|key|outbox|ev)_[A-Za-z0-9_-]+"
+    r"|[0-9]{4,}"
+    r")(?=/|$)",
+    re.IGNORECASE,
+)
+
+
+def normalize_endpoint_label(path: str) -> str:
+    """Collapses dynamic resource IDs in route paths to prevent high-cardinality labels."""
+    clean = redact_sensitive_string((path or "/").split("?", 1)[0])
+    normalized = _UUID_OR_ID_RE.sub("/{id}", clean)
+    return normalized[:96]
+
+
+def sanitize_metric_label(
+    value: Any, *, default: str = "default", max_len: int = 48
+) -> str:
+    """Redacts secrets/emails and bounds metric label length."""
+    if value is None:
+        return default
+    raw = str(value).strip()
+    if not raw:
+        return default
+    redacted = redact_sensitive_string(raw)
+    if "@" in redacted:
+        return "redacted_principal"
+    return redacted[:max_len]
+
 
 DEFAULT_HISTOGRAM_BUCKETS: tuple[float, ...] = (
     0.01,
@@ -254,8 +289,12 @@ def get_metrics_registry() -> PrometheusRegistry:
 
 def record_agent_run(tenant_id: str, status: str, count: float = 1.0) -> None:
     reg = get_metrics_registry()
-    safe_tenant = tenant_id if tenant_id and tenant_id.strip() else "default"
-    reg.agent_runs_total.inc(amount=count, tenant_id=safe_tenant, status=status)
+    safe_tenant = sanitize_metric_label(tenant_id, default="default")
+    reg.agent_runs_total.inc(
+        amount=count,
+        tenant_id=safe_tenant,
+        status=sanitize_metric_label(status, default="unknown"),
+    )
 
 
 def record_agent_state_duration(
@@ -263,31 +302,43 @@ def record_agent_state_duration(
 ) -> None:
     reg = get_metrics_registry()
     reg.agent_state_duration.observe(
-        amount=max(0.0, duration_seconds), state=state, status=status
+        amount=max(0.0, duration_seconds),
+        state=sanitize_metric_label(state, default="unknown"),
+        status=sanitize_metric_label(status, default="unknown"),
     )
 
 
 def record_tool_invocation(tool_name: str, status: str, count: float = 1.0) -> None:
     reg = get_metrics_registry()
-    reg.tool_invocations_total.inc(amount=count, tool_name=tool_name, status=status)
+    reg.tool_invocations_total.inc(
+        amount=count,
+        tool_name=sanitize_metric_label(tool_name, default="unknown"),
+        status=sanitize_metric_label(status, default="unknown"),
+    )
 
 
 def record_sqlguard_validation(
     decision: str, dialect: str = "postgres", count: float = 1.0
 ) -> None:
     reg = get_metrics_registry()
-    reg.sqlguard_validations_total.inc(amount=count, decision=decision, dialect=dialect)
+    reg.sqlguard_validations_total.inc(
+        amount=count,
+        decision=sanitize_metric_label(decision, default="unknown"),
+        dialect=sanitize_metric_label(dialect, default="postgres"),
+    )
 
 
 def record_http_request(
     endpoint: str, method: str, status_code: int, duration_seconds: float
 ) -> None:
     reg = get_metrics_registry()
+    norm_ep = normalize_endpoint_label(endpoint)
+    safe_method = sanitize_metric_label(method, default="GET", max_len=12)
     reg.http_requests_total.inc(
-        endpoint=endpoint, method=method, status_code=status_code
+        endpoint=norm_ep, method=safe_method, status_code=status_code
     )
     reg.http_request_duration.observe(
-        amount=max(0.0, duration_seconds), endpoint=endpoint, method=method
+        amount=max(0.0, duration_seconds), endpoint=norm_ep, method=safe_method
     )
 
 
@@ -295,12 +346,17 @@ def record_rate_limit_rejection(
     tenant_id: str, endpoint: str, count: float = 1.0
 ) -> None:
     reg = get_metrics_registry()
-    safe_tenant = tenant_id if tenant_id and tenant_id.strip() else "default"
+    safe_tenant = sanitize_metric_label(tenant_id, default="anonymous")
+    norm_ep = normalize_endpoint_label(endpoint)
     reg.rate_limit_rejections_total.inc(
-        amount=count, tenant_id=safe_tenant, endpoint=endpoint
+        amount=count, tenant_id=safe_tenant, endpoint=norm_ep
     )
 
 
 def record_queue_task(task_name: str, status: str, count: float = 1.0) -> None:
     reg = get_metrics_registry()
-    reg.queue_tasks_total.inc(amount=count, task_name=task_name, status=status)
+    reg.queue_tasks_total.inc(
+        amount=count,
+        task_name=sanitize_metric_label(task_name, default="unknown"),
+        status=sanitize_metric_label(status, default="unknown"),
+    )

@@ -504,10 +504,12 @@ def validate_connection_egress(
     *,
     allowed_dialects: list[str] | None = None,
     allowed_hosts: list[str] | None = None,
+    allowed_cidrs: list[str] | None = None,
+    allow_private: bool | None = None,
     require_tls_remote: bool = False,
     resolve_dns: bool = True,
 ) -> tuple[str, list[str]]:
-    """Enforces dialect, TLS, host allowlist, and anti-SSRF egress checks."""
+    """Enforces dialect, TLS, host allowlist, CIDR policy, and anti-SSRF egress checks."""
     norm_dialect = dialect.strip().lower()
     dialect_aliases = {
         "postgres": "postgresql",
@@ -545,6 +547,8 @@ def validate_connection_egress(
         host,
         port=port,
         resolve_dns=resolve_dns,
+        allow_private=allow_private,
+        allowed_cidrs=allowed_cidrs,
     )
 
     if allowed_hosts:
