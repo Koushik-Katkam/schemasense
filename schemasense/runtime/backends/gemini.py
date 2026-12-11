@@ -244,13 +244,13 @@ class GeminiBackend(InferenceBackend):
             )
 
         http_options = None
-        if (
-            timeout_ms is not None
-            and types is not None
-            and hasattr(types, "HttpOptions")
-        ):
+        if types is not None and hasattr(types, "HttpOptions"):
             try:
-                http_options = types.HttpOptions(timeout=timeout_ms)
+                # google-genai 3.x defaults to v1; pin v1beta so preview models remain routable
+                http_options_kwargs: dict[str, Any] = {"api_version": "v1beta"}
+                if timeout_ms is not None:
+                    http_options_kwargs["timeout"] = timeout_ms
+                http_options = types.HttpOptions(**http_options_kwargs)
             except Exception:  # noqa: BLE001
                 http_options = None
 

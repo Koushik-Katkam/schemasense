@@ -126,6 +126,15 @@ class TestGeminiBackendConstruction:
         assert is_placeholder_key("AIzaSyD-RandomRealLookingKey123") is False
         assert is_placeholder_key("KEY_ALPHA_1234") is False
 
+    def test_client_pins_v1beta_api_version_with_and_without_timeout(self):
+        backend = GeminiBackend(api_keys=["VALID_KEY_12345678"])
+        client_default = backend._create_client("VALID_KEY_12345678")
+        assert client_default._api_client._http_options.api_version == "v1beta"
+
+        client_timeout = backend._create_client("VALID_KEY_12345678", timeout_ms=5000)
+        assert client_timeout._api_client._http_options.api_version == "v1beta"
+        assert client_timeout._api_client._http_options.timeout == 5000
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 2. KEY ROTATION & CREDENTIAL HYGIENE
