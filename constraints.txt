@@ -1,5 +1,5 @@
 # Dependency constraints for reproducible builds & pilot deployments
-# Generated & verified for Python 3.11, 3.12 compatibility
+# Generated & verified for Python 3.11, 3.12, 3.14 compatibility
 # Use with: pip install -r requirements.txt -c constraints.txt
 
 # Core runtime dependencies

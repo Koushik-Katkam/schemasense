@@ -83,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.14"]
 
     steps:
       - name: Check out repository
@@ -136,17 +136,21 @@ jobs:
           retention-days: 7
 
   pure-python-fallback-verification:
-    name: Pure-Python Fallback Verification (No Native Module)
+    name: Pure-Python Fallback Verification (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.14"]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Python 3.12
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install pure-Python dependencies
         run: |
@@ -276,7 +280,7 @@ jobs:
       - name: Build and boot Docker Compose services end-to-end
         run: |
           trap 'docker compose logs schemasense-migration schemasense-api schemasense-worker; docker compose down -v' EXIT
-          docker compose build schemasense-migration schemasense-api schemasense-worker
+          docker compose build --no-cache schemasense-migration schemasense-api schemasense-worker
           docker compose up -d schemasense-db schemasense-redis schemasense-migration schemasense-api schemasense-worker
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health/ready; then
