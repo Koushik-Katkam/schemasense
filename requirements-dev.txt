@@ -1,11 +1,11 @@
 # Development and CI Quality Gate Dependencies
 pytest>=9.2.0
 pytest-cov>=7.1.0
-ruff>=0.17.6
+ruff>=0.17.7
 pip-audit>=2.10.1
 cyclonedx-bom>=9.0.2
 detect-secrets>=1.5.0
-hypothesis>=6.170.28
+hypothesis>=6.170.44
 mypy>=2.4.1
 fastapi>=0.115.0
 alembic>=1.13.0
