@@ -11,7 +11,7 @@ pyarrow==26.0.1
 google-genai==3.7.0
 pandas==2.3.3
 plotly==7.2.0
-sqlalchemy==2.0.58
+sqlalchemy==2.0.59
 sqlglot==30.37.0
 pypdf==7.2.0
 psycopg2-binary==2.9.13
